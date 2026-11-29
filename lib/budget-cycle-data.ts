@@ -3,7 +3,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
 import { addIdrAmounts } from "@/lib/idr-money";
 import { computeItemUsage, type BudgetTotals } from "@/lib/budgets";
-import { budgetCyclesInMonth, cycleMonthBounds, cycleOverlappingDays, jakartaMidnightISO, type BudgetCycleWindow } from "@/lib/budget-cycle";
+import { budgetCyclesInMonth, cycleMonthBounds, cycleOverlappingDays, budgetDaysBetween, jakartaMidnightISO, type BudgetCycleWindow } from "@/lib/budget-cycle";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 export type BudgetCycleRule = Database["public"]["Tables"]["budget_14day_rules"]["Row"];
@@ -28,7 +28,7 @@ export async function fetchCycleRules(supabase:Client,userId:string):Promise<Bud
 export async function loadCycleMonth(supabase:Client,userId:string,month:string):Promise<CycleMonthData> {
   const bounds=cycleMonthBounds(month);
   const rules=await fetchCycleRules(supabase,userId);
-  const selected=rules.map(rule=>({rule,windows:budgetCyclesInMonth(rule.anchor_date,rule.effective_from,rule.effective_until,month)}));
+  const selected=rules.map(rule=>({rule,windows:budgetCyclesInMonth(rule.anchor_date,rule.effective_from,rule.effective_until,month,rule.end_date)}));
   const relevant=selected.filter(x=>x.windows.length>0);
   const upcoming=selected.filter(x=>x.windows.length===0 && !x.rule.effective_until && x.rule.effective_from>=bounds.end);
   const ids=[...new Set([...relevant,...upcoming].map(x=>x.rule.category_id))];
@@ -70,7 +70,8 @@ export async function loadCycleMonth(supabase:Client,userId:string,month:string)
         if(time>=monthStart&&time<monthEnd) summary.spent=addIdrAmounts(summary.spent,Number(t.amount));
       }
       summary.allocated+=Number(rule.planned_amount)*cycleOverlappingDays(window,month)/14;
-      return {window,usage:computeItemUsage(Number(rule.planned_amount),spent),transactions};
+      const limit=Math.round(Number(rule.planned_amount)*budgetDaysBetween(window.start,window.end)/14*100)/100;
+      return {window,usage:computeItemUsage(limit,spent),transactions};
     });
     monthly.set(rule.category_id,summary);
     return {rule,categoryName,cycles};
