@@ -278,7 +278,6 @@ export function BudgetItemForm({
         {mode === "edit" && <p className="text-xs text-muted-foreground">Perubahan nominal atau tanggal mulai untuk anggaran aktif berlaku pada siklus berikutnya. Riwayat tetap tersimpan.</p>}
         {initialValues?.legacy_end_date && <p className="text-xs text-muted-foreground">Jadwal penghentian yang sebelumnya disimpan tetap berlaku: {formatBudgetDate(initialValues.legacy_end_date)}.</p>}
       </div>}
-      </div>}
       <div className="flex flex-col gap-2">
         <Label htmlFor={amountFieldId}>{period === "biweekly" ? "Batas per 14 hari" : "Batas per bulan"}</Label>
         <Input
