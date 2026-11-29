@@ -168,6 +168,10 @@ async function BudgetContent({
         ) : null}
       </div>
 
+      <Button asChild className="h-11 w-full">
+        <Link href={`/budget/items/new?month=${monthParam}`}><Icon name="add" size={20}/> Tambah anggaran</Link>
+      </Button>
+
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h2 className="text-title-md text-on-surface">
@@ -185,9 +189,6 @@ async function BudgetContent({
         <BudgetItemList items={views} cycleGroups={[...cycleData.groups,...cycleData.upcoming]} monthParam={monthParam} today={jakartaBudgetDate()}/>
       )}
       {cycleIncomplete && <p role="alert" className="text-sm text-expense">Sebagian anggaran belum dapat dimuat. Muat ulang.</p>}
-      <Button asChild className="h-11 w-full">
-        <Link href={`/budget/items/new?month=${monthParam}`}><Icon name="add" size={20}/> Tambah anggaran</Link>
-      </Button>
     </div>
   );
 }
