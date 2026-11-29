@@ -60,6 +60,23 @@ export function inspectBackupJson(
     counts[key] = rows.length;
   }
 
+  // Older v1 snapshots predate 14-day budgets. Keep them recoverable,
+  // but validate ownership and IDs whenever the new collection is present.
+  const cycleRules = parsed.data.budget14dayRules;
+  if (cycleRules !== undefined) {
+    if (!Array.isArray(cycleRules)) throw new Error("Data anggaran 14 hari tidak valid.");
+    const ids = new Set<string>();
+    for (const row of cycleRules) {
+      if (!isRecord(row) || typeof row.id !== "string" || !row.id || ids.has(row.id)) {
+        throw new Error("ID anggaran 14 hari tidak valid atau ganda.");
+      }
+      ids.add(row.id);
+      if (expectedUserId && row.user_id !== expectedUserId) {
+        throw new Error("Anggaran 14 hari berisi catatan milik pengguna lain.");
+      }
+    }
+  }
+
   // Preferences are allowed to be null when a settings row doesn't exist.
   const settings = parsed.data.preferences;
   if (settings !== null && settings !== undefined && !isRecord(settings)) {

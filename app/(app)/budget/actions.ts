@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isMonthParam, toMonthStorage } from "@/lib/budgets";
 import { isValidIdrAmount } from "@/lib/idr-money";
+import { cycleDateRange, isBudgetDate } from "@/lib/budget-cycle";
 
 export type ActionResult =
   | { ok: true }
@@ -14,6 +15,9 @@ export interface BudgetItemFormInput {
   category_id: string;
   planned_amount: number;
   is_fixed?: boolean;
+  period?: "monthly" | "biweekly";
+  start_date?: string;
+  cycle_end_date?: string;
   notes?: string | null;
 }
 
@@ -98,7 +102,92 @@ function validateItem(
     fieldErrors.planned_amount = "Batas harus berupa angka lebih dari nol.";
   }
 
+  if (input.period !== undefined && input.period !== "monthly" && input.period !== "biweekly") {
+    fieldErrors.period = "Periode tidak valid.";
+  }
+  if (input.period === "biweekly") {
+    if (!isBudgetDate(input.start_date) || input.start_date < "2000-01-01" || input.start_date >= "2100-01-01") {
+      fieldErrors.start_date = "Pilih tanggal mulai yang valid (2000–2099).";
+    }
+    const range = cycleDateRange(input.start_date,"start");
+    if (!range || input.cycle_end_date !== range.end) {
+      fieldErrors.end_date = "Tanggal akhir wajib membentuk periode tepat 14 hari.";
+    }
+    if (input.planned_amount > 1000000000000) fieldErrors.planned_amount = "Batas maksimal Rp1 triliun.";
+  }
   return fieldErrors;
+}
+
+function revalidateBudgetViews() {
+  revalidatePath("/budget");
+  revalidatePath("/dashboard");
+  revalidatePath("/reports");
+}
+
+function cycleError(message: string): ActionResult {
+  // Only messages intentionally raised by our migration are shown. Do not
+  // expose database internals or raw constraint errors in the UI.
+  const messages = [
+    "Kategori ini sudah memiliki periode 14 hari yang tumpang tindih.",
+    "Kategori ini masih memiliki anggaran bulanan pada periode terkait.",
+    "Kategori sudah memiliki anggaran 14 hari pada bulan ini.",
+    "Anggaran bulan yang sudah selesai tidak dapat dikonversi.",
+    "Gunakan kategori asal saat mengubah periode.",
+    "Tanggal mulai atau nominal tidak valid.",
+    "Tanggal akhir tidak boleh sebelum tanggal mulai.",
+    "Tanggal akhir tidak boleh sebelum hari ini atau awal aturan.",
+    "Tanggal akhir tidak boleh sebelum awal aturan.",
+    "Tanggal akhir harus mencapai siklus berikutnya jika nominal atau catatan berubah.",
+    "Anggaran sudah berakhir.",
+    "Tanggal mulai baru minimal pada awal siklus berikutnya.",
+    "Tanggal baru tidak boleh sebelum hari ini.",
+    "Aturan anggaran sudah berubah atau tidak tersedia.",
+    "Kategori tidak tersedia.",
+  ];
+  return { ok:false, message: messages.includes(message) ? message : "Anggaran gagal disimpan. Periksa apakah kategori sudah dianggarkan." };
+}
+async function insertCycle(supabase: ServerSupabaseClient, input: BudgetItemFormInput, sourceId?: string): Promise<ActionResult> {
+  const {error} = await supabase.rpc("create_budget_14day_rule_v2", {
+    p_category_id: input.category_id, p_anchor: input.start_date!,
+    p_amount: input.planned_amount, p_notes: input.notes?.trim() || undefined,
+    p_monthly_item_id: sourceId,
+  });
+  if (error) return cycleError(error.message);
+  revalidateBudgetViews();
+  return {ok:true};
+}
+export async function createBudgetCycle(input: BudgetItemFormInput): Promise<ActionResult> {
+  const supabase = await createClient();
+  const {data:{user}} = await supabase.auth.getUser();
+  if (!user) return {ok:false,message:"Sesi berakhir."};
+  const fixed = {...input, period:"biweekly" as const};
+  const fieldErrors = validateItem(fixed);
+  if (Object.keys(fieldErrors).length) return {ok:false,message:"Periksa kembali isian formulir.",fieldErrors};
+  if (!(await canUseExpenseCategory(supabase,user.id,input.category_id))) return {ok:false,message:"Kategori tidak tersedia."};
+  return insertCycle(supabase,fixed);
+}
+export async function reviseBudgetCycle(id:string,input:BudgetItemFormInput): Promise<ActionResult> {
+  const supabase = await createClient();
+  const {data:{user}} = await supabase.auth.getUser();
+  if (!user) return {ok:false,message:"Sesi berakhir."};
+  const fixed = {...input,period:"biweekly" as const};
+  const fieldErrors=validateItem(fixed);
+  if(Object.keys(fieldErrors).length) return {ok:false,message:"Periksa kembali isian formulir.",fieldErrors};
+  const {data:rule,error:lookupError}=await supabase.from("budget_14day_rules").select("category_id,end_date").eq("id",id).eq("user_id",user.id).is("effective_until",null).maybeSingle();
+  if(lookupError||!rule||rule.category_id!==input.category_id) return {ok:false,message:"Aturan anggaran tidak tersedia."};
+  const {error}=await supabase.rpc("revise_budget_14day_rule_v2",{p_rule_id:id,p_anchor:fixed.start_date!,p_amount:fixed.planned_amount,p_notes:fixed.notes?.trim()||undefined,p_end_date:rule.end_date||undefined});
+  if(error) return cycleError(error.message);
+  revalidateBudgetViews();
+  return {ok:true};
+}
+export async function stopBudgetCycle(id:string): Promise<ActionResult> {
+  const supabase=await createClient();
+  const {data:{user}}=await supabase.auth.getUser();
+  if(!user) return {ok:false,message:"Sesi berakhir."};
+  const {error}=await supabase.rpc("revise_budget_14day_rule_v2",{p_rule_id:id,p_anchor:"2000-01-01",p_amount:1,p_stop:true});
+  if(error) return cycleError(error.message);
+  revalidateBudgetViews();
+  return {ok:true};
 }
 
 // Creates the single budget for a (user, month). Refuses a second budget for
@@ -159,6 +248,23 @@ export async function createBudget(
   return { ok: true };
 }
 
+// Single creation entrypoint, also works in a month without a monthly budget.
+export async function addBudgetForPeriod(monthParam: string, input: BudgetItemFormInput): Promise<ActionResult> {
+  if (input.period === "biweekly") return createBudgetCycle(input);
+  const fieldErrors=validateItem(input);
+  if(Object.keys(fieldErrors).length) return {ok:false,message:"Periksa kembali isian formulir.",fieldErrors};
+  if(!isMonthParam(monthParam)||!isBudgetDate(toMonthStorage(monthParam))) return {ok:false,message:"Bulan tidak valid."};
+  const supabase=await createClient();
+  const {data:{user}}=await supabase.auth.getUser();
+  if(!user) return {ok:false,message:"Sesi berakhir."};
+  if(!(await canUseExpenseCategory(supabase,user.id,input.category_id))) return {ok:false,message:"Kategori tidak tersedia."};
+  const find=()=>supabase.from("budgets").select("id").eq("user_id",user.id).eq("month",toMonthStorage(monthParam)).maybeSingle();
+  let {data:budget,error}=await find();
+  if(error) return {ok:false,message:"Anggaran belum dapat dimuat."};
+  if(!budget){await createBudget(monthParam);({data:budget,error}=await find());if(error||!budget)return {ok:false,message:"Anggaran gagal dibuat."};}
+  return addBudgetItem(budget.id,input);
+}
+
 // Optional: edit a budget's name/notes. Scoped by id AND user_id.
 export async function updateBudget(
   id: string,
@@ -186,7 +292,7 @@ export async function updateBudget(
     .eq("user_id", user.id);
 
   if (error) {
-    return { ok: false, message: "Perubahan gagal disimpan. Silakan coba lagi." };
+    return cycleError(error.message);
   }
 
   revalidatePath("/budget");
@@ -225,6 +331,8 @@ export async function addBudgetItem(
     };
   }
 
+  if (input.period === "biweekly") return insertCycle(supabase,input);
+
   if (await hasCategoryItem(supabase, user.id, budgetId, input.category_id)) {
     return {
       ok: false,
@@ -243,7 +351,7 @@ export async function addBudgetItem(
   });
 
   if (error) {
-    return { ok: false, message: "Batas kategori gagal disimpan. Silakan coba lagi." };
+    return cycleError(error.message);
   }
 
   revalidatePath("/budget");
@@ -291,6 +399,8 @@ export async function updateBudgetItem(
     };
   }
 
+  if (input.period === "biweekly") return insertCycle(supabase,input,id);
+
   if (
     await hasCategoryItem(
       supabase,
@@ -319,7 +429,7 @@ export async function updateBudgetItem(
     .eq("user_id", user.id);
 
   if (error) {
-    return { ok: false, message: "Perubahan gagal disimpan. Silakan coba lagi." };
+    return cycleError(error.message);
   }
 
   revalidatePath("/budget");

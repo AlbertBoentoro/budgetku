@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
+import { loadCycleMonth } from "@/lib/budget-cycle-data";
 import {
   computeCategorySpending,
   computeItemUsage,
@@ -228,6 +229,15 @@ async function ReportsContent({
   } catch {
     budgetIncomplete = true;
   }
+
+  try {
+    const cycleData=await loadCycleMonth(supabase,user.id,monthParam);
+    if(cycleData.monthlyRows.length) budgetExists=true;
+    for(const row of cycleData.monthlyRows) {
+      const usage=computeItemUsage(row.planned,row.spent);
+      budgetRows.push({categoryName:row.categoryName+" · 14 hari (proporsional)",planned:usage.planned,spent:usage.spent,remaining:usage.remaining,isOverBudget:usage.isOverBudget,barPercent:usage.barPercent});
+    }
+  } catch { budgetIncomplete=true; }
 
   return (
     <div className="flex flex-col gap-6">

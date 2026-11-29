@@ -161,6 +161,53 @@ export type Database = {
         }
         Relationships: []
       }
+      budget_14day_rules: {
+        Row: {
+          anchor_date: string
+          category_id: string
+          created_at: string
+          effective_from: string
+          effective_until: string | null
+          end_date: string | null
+          id: string
+          notes: string | null
+          planned_amount: number
+          user_id: string
+        }
+        Insert: {
+          anchor_date: string
+          category_id: string
+          created_at?: string
+          effective_from: string
+          effective_until?: string | null
+          end_date?: string | null
+          id?: string
+          notes?: string | null
+          planned_amount: number
+          user_id: string
+        }
+        Update: {
+          anchor_date?: string
+          category_id?: string
+          created_at?: string
+          effective_from?: string
+          effective_until?: string | null
+          end_date?: string | null
+          id?: string
+          notes?: string | null
+          planned_amount?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "budget_14day_rules_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       budget_items: {
         Row: {
           budget_id: string
@@ -809,6 +856,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_budget_14day_rule_v2: {
+        Args: { p_amount: number; p_anchor: string; p_category_id: string; p_monthly_item_id?: string; p_notes?: string; p_end_date?: string }
+        Returns: string
+      }
+      revise_budget_14day_rule_v2: {
+        Args: { p_amount: number; p_anchor: string; p_notes?: string; p_rule_id: string; p_stop?: boolean; p_end_date?: string }
+        Returns: undefined
+      }
+      create_budget_14day_rule: {
+        Args: { p_amount: number; p_anchor: string; p_category_id: string; p_monthly_item_id?: string; p_notes?: string }
+        Returns: string
+      }
+      revise_budget_14day_rule: {
+        Args: { p_amount: number; p_anchor: string; p_notes?: string; p_rule_id: string; p_stop?: boolean }
+        Returns: undefined
+      }
       restore_selected_transactions_v1: {
         Args: { p_rows: Json }
         Returns: number

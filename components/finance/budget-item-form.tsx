@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 import type { CategoryRow } from "@/lib/budgets";
+import { cycleDateRange, formatBudgetDate } from "@/lib/budget-cycle";
 import {
   applyOpeningBalanceEdit,
   openingBalanceInputFromValue,
@@ -23,6 +24,9 @@ export interface BudgetItemFormInitialValues {
   category_id: string;
   planned_amount: number;
   is_fixed: boolean;
+  period?: "monthly" | "biweekly";
+  start_date?: string;
+  legacy_end_date?: string | null;
   notes: string | null;
 }
 
@@ -36,10 +40,13 @@ interface BudgetItemFormProps {
   usedCategoryIds?: string[];
   initialValues?: BudgetItemFormInitialValues;
   cancelHref?: string;
+  lockedPeriod?: "biweekly";
+  stopAction?: () => Promise<ActionResult>;
+  effectiveFrom?: string;
 }
 
 type FieldErrors = Partial<
-  Record<"category_id" | "planned_amount", string>
+  Record<"category_id" | "planned_amount" | "start_date" | "end_date" | "period", string>
 >;
 
 // Same native-select styling used across the app (account/transaction forms).
@@ -54,6 +61,9 @@ export function BudgetItemForm({
   usedCategoryIds = [],
   initialValues,
   cancelHref,
+  lockedPeriod,
+  stopAction,
+  effectiveFrom,
 }: BudgetItemFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -76,6 +86,15 @@ export function BudgetItemForm({
   const [categoryId, setCategoryId] = useState(
     initialValues?.category_id ?? "",
   );
+  const [period, setPeriod] = useState<"monthly" | "biweekly">(lockedPeriod ?? initialValues?.period ?? "monthly");
+  const [startDate, setStartDate] = useState(initialValues?.start_date ?? monthParam + "-01");
+  const range = cycleDateRange(startDate,"start");
+  const endDate = range?.end ?? "";
+  const endDateId = useId();
+  const endDateErrorId = useId();
+  const periodId = useId();
+  const startDateId = useId();
+  const startDateErrorId = useId();
   const [amountInput, setAmountInput] = useState(
     initialValues ? openingBalanceInputFromValue(initialValues.planned_amount) : "",
   );
@@ -134,6 +153,10 @@ export function BudgetItemForm({
       errors.planned_amount = "Batas harus berupa angka lebih dari nol.";
     }
 
+    if (period === "biweekly" && !range) {
+      errors.start_date = "Pilih periode 14 hari yang valid.";
+      errors.end_date = "Tanggal akhir wajib membentuk periode 14 hari.";
+    }
     if (Object.keys(errors).length > 0 || amount === null) {
       return { errors, input: null };
     }
@@ -144,6 +167,9 @@ export function BudgetItemForm({
       input: {
         category_id: categoryId,
         planned_amount: amount,
+        period,
+        start_date: period === "biweekly" ? startDate : undefined,
+        cycle_end_date: period === "biweekly" ? endDate : undefined,
         // Preserve historical flags on edit without exposing a dead UI control.
         // New budget items are always non-fixed. No existing records are reset.
         is_fixed: mode === "edit" ? initialValues?.is_fixed ?? false : false,
@@ -174,7 +200,16 @@ export function BudgetItemForm({
     });
   }
 
-  const submitLabel = mode === "create" ? "Tambah kategori" : "Simpan perubahan";
+  function handleStop() {
+    if (!stopAction || !window.confirm("Hentikan anggaran 14 hari? Siklus yang sudah berjalan dan riwayatnya tetap disimpan.")) return;
+    startTransition(async () => {
+      const result = await stopAction();
+      if (result.ok) { router.push(`/budget?month=${monthParam}`); router.refresh(); }
+      else setFormError(result.message);
+    });
+  }
+
+  const submitLabel = mode === "create" ? "Tambah anggaran" : "Simpan perubahan";
 
   // No selectable categories left to budget (create flow): guide the user back
   // rather than render an empty select.
@@ -198,6 +233,7 @@ export function BudgetItemForm({
         <select
           id={categoryFieldId}
           value={categoryId}
+          disabled={Boolean(lockedPeriod && mode === "edit")}
           onChange={(e) => setCategoryId(e.target.value)}
           aria-invalid={fieldErrors.category_id ? true : undefined}
           aria-describedby={fieldErrors.category_id ? categoryErrId : undefined}
@@ -222,7 +258,33 @@ export function BudgetItemForm({
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor={amountFieldId}>Batas per bulan</Label>
+        <Label htmlFor={periodId}>Periode anggaran</Label>
+        <select id={periodId} value={period} disabled={Boolean(lockedPeriod)} onChange={(e)=>setPeriod(e.target.value as "monthly" | "biweekly")} className={selectClassName}>
+          {!lockedPeriod && <option value="monthly">Bulanan</option>}
+          <option value="biweekly">Setiap 14 hari</option>
+        </select>
+      </div>
+      {period === "biweekly" && <div className="flex flex-col gap-2">
+        <Label htmlFor={startDateId}>Tanggal mulai</Label>
+        <Input id={startDateId} type="date" value={startDate} onChange={(e)=>setStartDate(e.target.value)} min="2000-01-01" max="2099-12-18" required className="h-11" aria-invalid={!!fieldErrors.start_date} aria-describedby={fieldErrors.start_date?startDateErrorId:undefined}/>
+        {fieldErrors.start_date && <p id={startDateErrorId} role="alert" className="text-sm text-expense">{fieldErrors.start_date}</p>}
+        <div className="flex flex-col gap-2 pt-2">
+          <Label htmlFor={endDateId}>Tanggal akhir</Label>
+          <Input id={endDateId} type="date" value={endDate} onChange={(e)=>setStartDate(cycleDateRange(e.target.value,"end")?.start??"")} min="2000-01-14" max="2099-12-31" required className="h-11" aria-invalid={!!fieldErrors.end_date} aria-describedby={fieldErrors.end_date?endDateErrorId:undefined}/>
+          {fieldErrors.end_date && <p id={endDateErrorId} role="alert" className="text-sm text-expense">{fieldErrors.end_date}</p>}
+          <p className="text-xs text-muted-foreground">Tanggal mulai dan akhir menyesuaikan otomatis agar durasi selalu 14 hari.</p>
+        </div>
+        {range && <div className="rounded-lg bg-surface-container p-3 text-body-sm text-on-surface-variant" aria-live="polite">
+          <p className="text-label-md">Periode pertama · 14 hari</p>
+          <p className="font-semibold text-on-surface">{formatBudgetDate(range.start)} – {formatBudgetDate(range.end)}</p>
+          <p>Anggaran diperbarui otomatis setiap 14 hari.</p>
+          {effectiveFrom && effectiveFrom!==range.start && startDate===initialValues?.start_date && <p>Aturan ini berlaku mulai {formatBudgetDate(effectiveFrom)}.</p>}
+          {mode === "edit" && <p>Perubahan nominal atau tanggal mulai untuk anggaran aktif berlaku pada siklus berikutnya. Riwayat tetap tersimpan.</p>}
+          {initialValues?.legacy_end_date && <p>Jadwal penghentian yang sebelumnya disimpan tetap berlaku: {formatBudgetDate(initialValues.legacy_end_date)}.</p>}
+        </div>}
+      </div>}
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={amountFieldId}>{period === "biweekly" ? "Batas per 14 hari" : "Batas per bulan"}</Label>
         <Input
           id={amountFieldId}
           ref={amountRef}
@@ -230,7 +292,7 @@ export function BudgetItemForm({
           onChange={handleAmountChange}
           inputMode="decimal"
           className="h-11 tabular-nums"
-          placeholder="Rp 0 atau Rp 0,41"
+          placeholder="Masukkan nominal anggaran"
           aria-invalid={fieldErrors.planned_amount ? true : undefined}
           aria-describedby={
             fieldErrors.planned_amount ? amountErrId : undefined
@@ -272,6 +334,7 @@ export function BudgetItemForm({
           <Link href={cancelHref ?? `/budget?month=${monthParam}`}>Batal</Link>
         </Button>
       </div>
+      {stopAction && <Button type="button" variant="outline" className="h-11 text-expense" disabled={isPending} onClick={handleStop}>Hentikan anggaran 14 hari</Button>}
     </form>
   );
 }
