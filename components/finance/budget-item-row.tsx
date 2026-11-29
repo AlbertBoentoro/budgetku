@@ -197,6 +197,8 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
   const [showHistory,setShowHistory]=useState(false);
   const [pending,startTransition]=useTransition();
   const cycle=defaultCycle;
+  const isActiveCycle=(c:typeof cycles[number])=>c.window.start<=today&&today<c.window.end;
+  const historyCycles=[...cycles].sort((a,b)=>Number(isActiveCycle(b))-Number(isActiveCycle(a))||b.window.start.localeCompare(a.window.start));
   const rule=cycle?.rule??editable??groups[0].rule;
   const usage=cycle?.usage??computeItemUsage(Number(rule.planned_amount),0);
   const label=groups[0].categoryName;
@@ -212,7 +214,7 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
     <div className="flex items-start gap-3">
       <button type="button" onClick={()=>setShowHistory(v=>!v)} aria-expanded={showHistory} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span className="mt-1 flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-container"><Icon name="category" size={20} className="text-on-surface-variant"/></span>
-        <span className="flex min-w-0 flex-1 flex-col"><span className="break-words text-body-md text-on-surface">{label}</span><span className="text-label-xs text-on-surface-variant">Setiap 14 hari · Lihat riwayat transaksi</span></span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5"><span className="break-words text-body-md font-medium text-on-surface">{label}</span><span className="text-label-xs text-on-surface-variant">Setiap 14 hari</span><span className="text-label-xs font-semibold text-on-surface underline underline-offset-2">{showHistory?"Tutup riwayat transaksi":"Lihat riwayat transaksi"}</span></span>
       </button>
       <span className="flex shrink-0 flex-col items-end"><AmountText value={usage.spent} size="none" className="text-currency-body text-on-surface"/><span className="text-label-xs text-on-surface-variant">Terpakai</span></span>
       <DropdownMenu>
@@ -224,16 +226,31 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <div className="min-w-0">
+        <p className="text-label-xs text-on-surface-variant">Periode {cycle&&isActiveCycle(cycle)?"aktif":cycle&&cycle.window.start<today?"terakhir":"berikutnya"}</p>
+        <p className="text-body-sm font-semibold text-on-surface">{cycle?<>{formatBudgetDate(cycle.window.start)} – {formatBudgetDate(addBudgetDays(cycle.window.end,-1))}</>:<>Mulai {formatBudgetDate(rule.effective_from)}</>}</p>
+      </div>
+      {cycle&&isActiveCycle(cycle)&&<span className="shrink-0 rounded-full border border-income/40 px-2 py-0.5 text-label-xs font-semibold text-income">Aktif</span>}
+    </div>
     {rule.end_date&&<p className="text-label-xs text-on-surface-variant">{rule.end_date<today?"Berakhir":"Tanggal akhir"}: {formatBudgetDate(rule.end_date)}</p>}
     <div className="flex items-center justify-between gap-3 text-label-md text-on-surface-variant"><span>Batas <AmountText value={usage.planned} size="none" className="text-label-md"/></span><span>Sisa <AmountText value={usage.remaining} size="none" tone={usage.isOverBudget?"expense":"default"} className="text-label-md"/></span></div>
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-low" role="progressbar" aria-valuenow={Math.round(usage.barPercent)} aria-valuemin={0} aria-valuemax={100} aria-label={`${label} pemakaian`}><div className={`h-full rounded-full ${color}`} style={{width:`${usage.barPercent}%`}}/></div>
     <div className="flex items-center justify-between gap-2 text-body-sm"><span className="text-on-surface-variant">{Math.round(usage.ratio*100)}% terpakai</span><span className={`flex items-center gap-1 font-semibold ${statusColor}`}><Icon name={status==="over"?"error":status==="normal"?"check_circle":"warning"} size={16}/>{statusLabel}</span></div>
-    {showHistory&&<div className="border-t border-outline-variant pt-2">
-      <h3 className="text-label-md font-medium">Riwayat transaksi</h3>
-      {cycles.length===0?<p className="py-2 text-body-sm text-on-surface-variant">Mulai {formatBudgetDate(rule.effective_from)}. Belum ada pengeluaran.</p>:cycles.map(c=><div key={c.window.start} className="mt-3">
-        <p className="text-label-xs text-on-surface-variant">{formatBudgetDate(c.window.start)} – {formatBudgetDate(addBudgetDays(c.window.end,-1))}{c.window.start<=today&&today<c.window.end?" · Aktif":""}</p>
-        {!c.transactions.length?<p className="py-2 text-body-sm text-on-surface-variant">Belum ada pengeluaran pada periode ini.</p>:<ul className="divide-y divide-outline-variant">{c.transactions.map(t=><li key={t.id} className="flex justify-between gap-2 py-2"><div className="min-w-0"><p className="break-words text-body-sm">{t.merchant||t.description||label}</p><p className="text-label-xs text-on-surface-variant">{formatBudgetDate(jakartaBudgetDate(new Date(t.transaction_at)))}</p></div><AmountText value={Number(t.amount)} size="sm" tone="expense"/></li>)}</ul>}
-      </div>)}
+    {showHistory&&<div className="flex flex-col gap-3 border-t border-outline-variant pt-3">
+      <h3 className="text-body-md font-semibold text-on-surface">Riwayat transaksi</h3>
+      {historyCycles.length===0?<p className="py-2 text-body-sm text-on-surface-variant">Mulai {formatBudgetDate(rule.effective_from)}. Belum ada pengeluaran.</p>:historyCycles.map(c=>{
+        const active=isActiveCycle(c);
+        return <section key={c.window.start} className={`rounded-lg border p-3 ${active?"border-income/50 bg-surface-container":"border-outline-variant"}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className={`text-label-xs font-semibold ${active?"text-income":"text-on-surface-variant"}`}>{active?"Periode aktif":c.window.start>today?"Mendatang":"Periode selesai"}</span>
+            <span className="text-label-xs text-on-surface-variant">{c.transactions.length} transaksi</span>
+          </div>
+          <p className="mt-1 text-body-sm font-semibold text-on-surface">{formatBudgetDate(c.window.start)} – {formatBudgetDate(addBudgetDays(c.window.end,-1))}</p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-label-md text-on-surface-variant"><span>Terpakai <AmountText value={c.usage.spent} size="none"/></span><span>Batas <AmountText value={c.usage.planned} size="none"/></span></div>
+          {!c.transactions.length?<p className="mt-2 text-body-sm text-on-surface-variant">Belum ada pengeluaran.</p>:<ul className="mt-2 divide-y divide-outline-variant border-t border-outline-variant">{c.transactions.map(t=><li key={t.id} className="flex justify-between gap-2 py-2"><div className="min-w-0"><p className="break-words text-body-sm">{t.merchant||t.description||label}</p><p className="text-label-xs text-on-surface-variant">{formatBudgetDate(jakartaBudgetDate(new Date(t.transaction_at)))}</p></div><AmountText value={Number(t.amount)} size="sm" tone="expense"/></li>)}</ul>}
+        </section>;
+      })}
     </div>}
   </li>;
 }
