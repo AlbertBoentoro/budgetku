@@ -4,7 +4,7 @@ import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
 import {
-  addBudgetItem,
+  addBudgetForPeriod,
   type BudgetItemFormInput,
   type ActionResult,
 } from "@/app/(app)/budget/actions";
@@ -32,7 +32,7 @@ export default function NewBudgetItemPage({
   return (
     <>
       <AppHeader
-        title="Tambah kategori"
+        title="Tambah anggaran"
         titleAction={
           <AppBackLink href="/budget" label="Kembali ke Anggaran" />
         }
@@ -77,17 +77,9 @@ async function NewBudgetItemContent({
     toMonthStorage(monthParam),
   );
 
-  // No budget yet for this month: guide the user to create one first instead
-  // of adding an item that has nowhere to attach.
-  if (!budget) {
-    return <NoBudgetState monthParam={monthParam} />;
-  }
-
-  const budgetId = budget.id;
-
   const [categories, existingItems] = await Promise.all([
     fetchExpenseCategories(supabase, user.id),
-    fetchBudgetItems(supabase, user.id, budgetId),
+    budget ? fetchBudgetItems(supabase, user.id, budget.id) : Promise.resolve([]),
   ]);
 
   // No expense categories available to budget at all.
@@ -101,7 +93,7 @@ async function NewBudgetItemContent({
   // re-checks ownership, category usability, and the duplicate guard.
   async function action(input: BudgetItemFormInput): Promise<ActionResult> {
     "use server";
-    return addBudgetItem(budgetId, input);
+    return addBudgetForPeriod(monthParam,input);
   }
 
   return (
@@ -124,19 +116,6 @@ function FormSkeleton() {
           <div className="h-11 w-full rounded-md bg-muted" />
         </div>
       ))}
-    </div>
-  );
-}
-
-function NoBudgetState({ monthParam }: { monthParam: string }) {
-  return (
-    <div className="flex flex-col items-center gap-4 py-10 text-center">
-      <p className="max-w-xs text-sm text-muted-foreground">
-        Buat anggaran bulan ini terlebih dahulu sebelum menambah batas kategori.
-      </p>
-      <Button asChild className="h-11">
-        <Link href={`/budget/new?month=${monthParam}`}>Tambah anggaran</Link>
-      </Button>
     </div>
   );
 }
