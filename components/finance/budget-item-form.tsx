@@ -227,7 +227,7 @@ export function BudgetItemForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-6" noValidate>
+    <form onSubmit={handleSubmit} className="flex w-full min-w-0 max-w-full flex-col gap-6" noValidate>
       <div className="flex flex-col gap-2">
         <Label htmlFor={categoryFieldId}>Kategori pengeluaran</Label>
         <select
@@ -264,24 +264,20 @@ export function BudgetItemForm({
           <option value="biweekly">Setiap 14 hari</option>
         </select>
       </div>
-      {period === "biweekly" && <div className="flex flex-col gap-2">
+      {period === "biweekly" && <div className="flex w-full min-w-0 max-w-full flex-col gap-2">
         <Label htmlFor={startDateId}>Tanggal mulai</Label>
-        <Input id={startDateId} type="date" value={startDate} onChange={(e)=>setStartDate(e.target.value)} min="2000-01-01" max="2099-12-18" required className="h-11" aria-invalid={!!fieldErrors.start_date} aria-describedby={fieldErrors.start_date?startDateErrorId:undefined}/>
+        <Input id={startDateId} type="date" value={startDate} onChange={(e)=>setStartDate(e.target.value)} min="2000-01-01" max="2099-12-18" required className="block h-11 min-h-0 max-h-11 w-full min-w-0 max-w-full box-border appearance-none text-left [&::-webkit-date-and-time-value]:m-0 [&::-webkit-date-and-time-value]:min-h-0 [&::-webkit-date-and-time-value]:text-left" aria-invalid={!!fieldErrors.start_date} aria-describedby={fieldErrors.start_date?startDateErrorId:undefined}/>
         {fieldErrors.start_date && <p id={startDateErrorId} role="alert" className="text-sm text-expense">{fieldErrors.start_date}</p>}
-        <div className="flex flex-col gap-2 pt-2">
+        <div className="flex w-full min-w-0 max-w-full flex-col gap-2 pt-2">
           <Label htmlFor={endDateId}>Tanggal akhir</Label>
-          <Input id={endDateId} type="date" value={endDate} onChange={(e)=>setStartDate(cycleDateRange(e.target.value,"end")?.start??"")} min="2000-01-14" max="2099-12-31" required className="h-11" aria-invalid={!!fieldErrors.end_date} aria-describedby={fieldErrors.end_date?endDateErrorId:undefined}/>
+          <Input id={endDateId} type="date" value={endDate} onChange={(e)=>setStartDate(cycleDateRange(e.target.value,"end")?.start??"")} min="2000-01-14" max="2099-12-31" required className="block h-11 min-h-0 max-h-11 w-full min-w-0 max-w-full box-border appearance-none text-left [&::-webkit-date-and-time-value]:m-0 [&::-webkit-date-and-time-value]:min-h-0 [&::-webkit-date-and-time-value]:text-left" aria-invalid={!!fieldErrors.end_date} aria-describedby={fieldErrors.end_date?endDateErrorId:undefined}/>
           {fieldErrors.end_date && <p id={endDateErrorId} role="alert" className="text-sm text-expense">{fieldErrors.end_date}</p>}
           <p className="text-xs text-muted-foreground">Tanggal mulai dan akhir menyesuaikan otomatis agar durasi selalu 14 hari.</p>
         </div>
-        {range && <div className="rounded-lg bg-surface-container p-3 text-body-sm text-on-surface-variant" aria-live="polite">
-          <p className="text-label-md">Periode pertama · 14 hari</p>
-          <p className="font-semibold text-on-surface">{formatBudgetDate(range.start)} – {formatBudgetDate(range.end)}</p>
-          <p>Anggaran diperbarui otomatis setiap 14 hari.</p>
-          {effectiveFrom && effectiveFrom!==range.start && startDate===initialValues?.start_date && <p>Aturan ini berlaku mulai {formatBudgetDate(effectiveFrom)}.</p>}
-          {mode === "edit" && <p>Perubahan nominal atau tanggal mulai untuk anggaran aktif berlaku pada siklus berikutnya. Riwayat tetap tersimpan.</p>}
-          {initialValues?.legacy_end_date && <p>Jadwal penghentian yang sebelumnya disimpan tetap berlaku: {formatBudgetDate(initialValues.legacy_end_date)}.</p>}
-        </div>}
+        {effectiveFrom && range && effectiveFrom!==range.start && startDate===initialValues?.start_date && <p className="text-xs text-muted-foreground">Aturan ini berlaku mulai {formatBudgetDate(effectiveFrom)}.</p>}
+        {mode === "edit" && <p className="text-xs text-muted-foreground">Perubahan nominal atau tanggal mulai untuk anggaran aktif berlaku pada siklus berikutnya. Riwayat tetap tersimpan.</p>}
+        {initialValues?.legacy_end_date && <p className="text-xs text-muted-foreground">Jadwal penghentian yang sebelumnya disimpan tetap berlaku: {formatBudgetDate(initialValues.legacy_end_date)}.</p>}
+      </div>}
       </div>}
       <div className="flex flex-col gap-2">
         <Label htmlFor={amountFieldId}>{period === "biweekly" ? "Batas per 14 hari" : "Batas per bulan"}</Label>
