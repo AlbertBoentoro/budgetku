@@ -41,7 +41,6 @@ interface BudgetItemFormProps {
   initialValues?: BudgetItemFormInitialValues;
   cancelHref?: string;
   lockedPeriod?: "biweekly";
-  stopAction?: () => Promise<ActionResult>;
   effectiveFrom?: string;
 }
 
@@ -62,7 +61,6 @@ export function BudgetItemForm({
   initialValues,
   cancelHref,
   lockedPeriod,
-  stopAction,
   effectiveFrom,
 }: BudgetItemFormProps) {
   const router = useRouter();
@@ -210,15 +208,6 @@ export function BudgetItemForm({
     });
   }
 
-  function handleStop() {
-    if (!stopAction || !window.confirm("Hentikan anggaran 14 hari? Siklus yang sudah berjalan dan riwayatnya tetap disimpan.")) return;
-    startTransition(async () => {
-      const result = await stopAction();
-      if (result.ok) { router.push(`/budget?month=${monthParam}`); router.refresh(); }
-      else setFormError(result.message);
-    });
-  }
-
   const submitLabel = mode === "create" ? "Tambah anggaran" : "Simpan perubahan";
 
   return (
@@ -239,12 +228,12 @@ export function BudgetItemForm({
           className={cn(selectClassName)}
         >
           <option value="">Pilih kategori</option>
+          {!lockedPeriod&&<option value="__create_category__">+ Tambah kategori sendiri</option>}
           {categoryOptions.map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}{usedSet.has(category.id)&&category.id!==initialValues?.category_id?" · Sudah dianggarkan":""}
             </option>
           ))}
-          {!lockedPeriod&&<option value="__create_category__">+ Tambah kategori sendiri</option>}
         </select>
         {showCategoryCreator&&!lockedPeriod&&<div className="flex flex-col gap-2 rounded-md border border-outline-variant p-3">
           <Label htmlFor={newCategoryId}>Nama kategori baru</Label>
@@ -335,7 +324,6 @@ export function BudgetItemForm({
           <Link href={cancelHref ?? `/budget?month=${monthParam}`}>Batal</Link>
         </Button>
       </div>
-      {stopAction && <Button type="button" variant="outline" className="h-11 text-expense" disabled={isPending} onClick={handleStop}>Hentikan anggaran 14 hari</Button>}
     </form>
   );
 }
