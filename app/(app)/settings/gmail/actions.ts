@@ -7,6 +7,7 @@ import { getGmailSecretClient } from "@/lib/gmail/secret-client";
 import { decryptSecret } from "@/lib/crypto";
 import { syncGmail as runSync } from "@/lib/gmail/sync";
 import { createClient } from "@/lib/supabase/server";
+import { consumeSecurityRequest } from "@/lib/security/rate-limit";
 import { isTransactionType } from "@/lib/transactions";
 import { isValidTransactionIdrAmount } from "@/lib/idr-money";
 
@@ -201,6 +202,10 @@ export async function syncGmail(): Promise<ActionResult> {
     };
   }
 
+  const limit = await consumeSecurityRequest(user.id, "gmail_sync");
+  if (limit !== "allowed") return { ok: false, message: limit === "limited"
+    ? "Terlalu banyak permintaan sinkronisasi. Coba lagi nanti."
+    : "Sinkronisasi sementara tidak tersedia. Coba lagi." };
   try {
     await runSync(supabase, user.id, {
       id: connection.id,

@@ -26,3 +26,6 @@ No secrets, actual customer data or production configuration are included here.
 - Apply the credential table grant migration only after confirming preview Gmail connect, sync, refresh and disconnect against staging. Until then the existing grants remain.
 - Independent CI jobs scan changes for secrets and audit locked dependencies; never publish secret values or reports.
 - The monthly budget UI test now scopes the assertion to the monthly component instead of rejecting a valid cycle history heading.
+
+## Phase 2 — expensive authenticated request limits
+The database-backed fixed-window counter limits manual Gmail sync, manual backup and both recovery write routes per authenticated account. Machine cron routes remain unchanged. The function has server-role execution only; no end-user grants. One bucket per user and action bounds storage growth. If the limiter is unavailable, these manual actions fail closed. Deploy the migration before the application and verify staging service credentials. Vercel firewall rules remain a separate release gate: start with preview-only log/rate rules, no challenge on machine endpoints, and review traffic before enforcing.

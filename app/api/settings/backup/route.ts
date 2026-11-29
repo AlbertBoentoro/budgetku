@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { consumeSecurityRequest } from "@/lib/security/rate-limit";
 import { isSameOriginWrite } from "@/lib/security/request-guard";
 import { buildUserBackup } from "@/lib/settings/backup";
 import { fetchVerifiedBackup, storeVerifiedBackup } from "@/lib/settings/backup-storage";
@@ -23,6 +24,12 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
 
   if (!user) return textResponse("Sesi berakhir. Masuk kembali.", 401);
+
+  const limit = await consumeSecurityRequest(user.id, "manual_backup");
+  if (limit === "limited") return new Response("Terlalu banyak permintaan cadangan. Coba lagi nanti.", {
+    status: 429, headers: { "Cache-Control": "private, no-store", "Retry-After": "300" },
+  });
+  if (limit !== "allowed") return textResponse("Pembuatan cadangan sementara tidak tersedia.", 503);
 
   let backup: Awaited<ReturnType<typeof buildUserBackup>>;
   try {

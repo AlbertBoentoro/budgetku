@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { consumeSecurityRequest } from "@/lib/security/rate-limit";
 import { buildUserBackup } from "@/lib/settings/backup";
 import { fetchVerifiedBackup, storeVerifiedBackup } from "@/lib/settings/backup-storage";
 import { isBackupSnapshotFilename } from "@/lib/settings/backup-safety";
@@ -52,6 +53,9 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return fail("Silakan masuk kembali.", 401);
+  const limit = await consumeSecurityRequest(user.id, "restore");
+  if (limit === "limited") return fail("Terlalu banyak permintaan pemulihan. Coba lagi nanti.", 429);
+  if (limit !== "allowed") return fail("Pemulihan sementara tidak tersedia.", 503);
 
   let input: {
     snapshot?: unknown; selectedIds?: unknown; expectedBackupSha256?: unknown;
