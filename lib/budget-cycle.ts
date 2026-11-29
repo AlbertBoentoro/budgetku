@@ -46,15 +46,18 @@ export function cycleMonthBounds(month: string): { start: string; end: string } 
   return { start, end: endDate.toISOString().slice(0, 10) };
 }
 export function budgetCyclesInMonth(
-  anchor: string, effectiveFrom: string, effectiveUntil: string | null, month: string,
+  anchor: string, effectiveFrom: string, effectiveUntil: string | null, month: string, endDate?: string | null,
 ): BudgetCycleWindow[] {
   const { start, end } = cycleMonthBounds(month);
-  if (effectiveFrom >= end || (effectiveUntil && effectiveUntil <= start)) return [];
+  const dateLimit = endDate ? addBudgetDays(endDate, 1) : null;
+  const limit = effectiveUntil && dateLimit ? (effectiveUntil < dateLimit ? effectiveUntil : dateLimit) : effectiveUntil ?? dateLimit;
+  if (effectiveFrom >= end || (limit && limit <= start)) return [];
   const reference = start > effectiveFrom ? start : effectiveFrom;
   let cycle = budgetCycleAt(anchor, reference);
   const cycles: BudgetCycleWindow[] = [];
-  while (cycle && cycle.start < end && (!effectiveUntil || cycle.start < effectiveUntil)) {
-    if (cycle.start >= effectiveFrom && cycle.end > start) cycles.push(cycle);
+  while (cycle && cycle.start < end && (!limit || cycle.start < limit)) {
+    const cappedEnd = limit && limit < cycle.end ? limit : cycle.end;
+    if (cycle.start >= effectiveFrom && cappedEnd > start) cycles.push({...cycle,end:cappedEnd,endISO:jakartaMidnightISO(cappedEnd)});
     cycle = budgetCycleAt(anchor, cycle.end);
   }
   return cycles;
