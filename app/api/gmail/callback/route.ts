@@ -10,6 +10,7 @@ import {
 } from "@/lib/gmail/config";
 import { exchangeCode, fetchConnectedEmail } from "@/lib/gmail/oauth";
 import { createClient } from "@/lib/supabase/server";
+import { getGmailSecretClient } from "@/lib/gmail/secret-client";
 
 /**
  * GET /api/gmail/callback — OAuth redirect target (design §4.2). Path must equal
@@ -134,7 +135,13 @@ export async function GET(request: NextRequest) {
 
   // Persist the secret keyed on connection_id (unique, 1:1 — a .upsert on
   // connection_id would be valid, but we use select-then-write for symmetry).
-  const { data: existingSecret, error: secretSelectError } = await supabase
+  let secretClient: Awaited<ReturnType<typeof getGmailSecretClient>>;
+  try {
+    secretClient = await getGmailSecretClient(supabase, user.id, connectionId);
+  } catch {
+    redirect(`${GMAIL_SETTINGS_PATH}?err=persist`);
+  }
+  const { data: existingSecret, error: secretSelectError } = await secretClient
     .from("email_connection_secrets")
     .select("connection_id")
     .eq("user_id", user.id)
@@ -159,7 +166,7 @@ export async function GET(request: NextRequest) {
   };
 
   if (existingSecret) {
-    const { error: secretUpdateError } = await supabase
+    const { error: secretUpdateError } = await secretClient
       .from("email_connection_secrets")
       .update(secretPayload)
       .eq("user_id", user.id)
@@ -169,7 +176,7 @@ export async function GET(request: NextRequest) {
       redirect(`${GMAIL_SETTINGS_PATH}?err=persist`);
     }
   } else {
-    const { error: secretInsertError } = await supabase
+    const { error: secretInsertError } = await secretClient
       .from("email_connection_secrets")
       .insert({
         user_id: user.id,

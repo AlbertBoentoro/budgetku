@@ -27,7 +27,11 @@ test("budget row opens transaction history while preserving the edit action", ()
   assert.match(source, /budgetCategoryHistoryHref\(item\.category_id, monthParam\)/);
   assert.match(source, /href=\{historyHref\}/);
   assert.match(source, /Lihat riwayat transaksi/);
-  assert.doesNotMatch(source, />\s*Riwayat transaksi\s*</); // no duplicate history menu item
+  // The cycle component has a legitimate history heading. Check the monthly
+  // component separately; retain the original no-duplicate-menu assertion.
+  const monthly = source.split("export function CycleBudgetItemRow")[0];
+  assert.doesNotMatch(monthly, />\s*Riwayat transaksi\s*</);
+  assert.doesNotMatch(source, /<DropdownMenuItem\b[^>]*>\s*Riwayat transaksi\s*<\/DropdownMenuItem>/);
   assert.match(source, /\/budget\/items\/\$\{item\.id\}\/edit\?month=\$\{monthParam\}/);
   assert.match(source, /deleteBudgetItem\(item\.id\)/);
 });

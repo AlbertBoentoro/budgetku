@@ -20,3 +20,9 @@ Release policy: testing first; no production promotion without approval. No new 
 - Confirm free-tier limits and isolate staging from production; do not create paid resources.
 
 No secrets, actual customer data or production configuration are included here.
+
+## Phase 1 follow-up
+- Route Gmail ciphertext operations through an owner-verified server client.
+- Apply the credential table grant migration only after confirming preview Gmail connect, sync, refresh and disconnect against staging. Until then the existing grants remain.
+- Independent CI jobs scan changes for secrets and audit locked dependencies; never publish secret values or reports.
+- The monthly budget UI test now scopes the assertion to the monthly component instead of rejecting a valid cycle history heading.
