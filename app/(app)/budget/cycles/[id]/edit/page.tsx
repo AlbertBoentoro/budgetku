@@ -10,7 +10,7 @@ import { BudgetItemForm } from "@/components/finance/budget-item-form";
 
 type Props={params:Promise<{id:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>};
 export default function EditCyclePage(props:Props) {
-  return <><AppHeader title="Edit anggaran 14 hari" titleAction={<AppBackLink href="/budget" label="Kembali ke Anggaran"/>}/><PageContainer><Suspense fallback={<p>Memuat…</p>}><Content {...props}/></Suspense></PageContainer></>;
+  return <><AppHeader title="Ubah batas kategori" titleAction={<AppBackLink href="/budget" label="Kembali ke Anggaran"/>}/><PageContainer><Suspense fallback={<p>Memuat…</p>}><Content {...props}/></Suspense></PageContainer></>;
 }
 async function Content({params,searchParams}:Props) {
   await connection();
