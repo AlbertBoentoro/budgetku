@@ -6,7 +6,7 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 import type { CategoryRow } from "@/lib/budgets";
-import { addBudgetDays, budgetCycleAt, formatBudgetDate, isBudgetDate, jakartaBudgetDate } from "@/lib/budget-cycle";
+import { addBudgetDays, budgetCycleAt, formatBudgetDate, isBudgetDate } from "@/lib/budget-cycle";
 import {
   applyOpeningBalanceEdit,
   openingBalanceInputFromValue,
@@ -86,7 +86,7 @@ export function BudgetItemForm({
     initialValues?.category_id ?? "",
   );
   const [period, setPeriod] = useState<"monthly" | "biweekly">(lockedPeriod ?? initialValues?.period ?? "monthly");
-  const [startDate, setStartDate] = useState(initialValues?.start_date ?? (monthParam === jakartaBudgetDate().slice(0,7) ? jakartaBudgetDate() : monthParam + "-01"));
+  const [startDate, setStartDate] = useState(initialValues?.start_date ?? monthParam + "-01");
   const periodId = useId();
   const startDateId = useId();
   const startDateErrorId = useId();
