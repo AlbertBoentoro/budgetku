@@ -203,7 +203,7 @@ export function BudgetItemForm({
     });
   }
 
-  const submitLabel = mode === "create" ? "Tambah kategori" : "Simpan perubahan";
+  const submitLabel = mode === "create" ? "Tambah anggaran" : "Simpan perubahan";
 
   // No selectable categories left to budget (create flow): guide the user back
   // rather than render an empty select.
@@ -279,7 +279,7 @@ export function BudgetItemForm({
           onChange={handleAmountChange}
           inputMode="decimal"
           className="h-11 tabular-nums"
-          placeholder="Rp 0 atau Rp 0,41"
+          placeholder="Masukkan nominal anggaran"
           aria-invalid={fieldErrors.planned_amount ? true : undefined}
           aria-describedby={
             fieldErrors.planned_amount ? amountErrId : undefined
