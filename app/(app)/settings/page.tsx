@@ -134,6 +134,7 @@ async function SettingsContent() {
             title="Impor dari Gmail"
             description="Deteksi transaksi dari email BCA, ShopeePay, dan GoPay."
           />
+          <SettingsLinkRow href="/auth/security" glyph="lock" title="Keamanan akun" description="Authenticator dan sesi perangkat." />
           <ThemeSettingRow />
         </ul>
       </section>

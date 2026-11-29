@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 
 import { createOAuthClient } from "@/lib/gmail/oauth";
+import { getGmailSecretClient } from "@/lib/gmail/secret-client";
 import { decryptSecret } from "@/lib/crypto";
 import { syncGmail as runSync } from "@/lib/gmail/sync";
 import { createClient } from "@/lib/supabase/server";
+import { consumeSecurityRequest } from "@/lib/security/rate-limit";
 import { isTransactionType } from "@/lib/transactions";
 import { isValidTransactionIdrAmount } from "@/lib/idr-money";
 
@@ -200,6 +202,10 @@ export async function syncGmail(): Promise<ActionResult> {
     };
   }
 
+  const limit = await consumeSecurityRequest(user.id, "gmail_sync");
+  if (limit !== "allowed") return { ok: false, message: limit === "limited"
+    ? "Terlalu banyak permintaan sinkronisasi. Coba lagi nanti."
+    : "Sinkronisasi sementara tidak tersedia. Coba lagi." };
   try {
     await runSync(supabase, user.id, {
       id: connection.id,
@@ -482,13 +488,20 @@ export async function disconnectGmail(): Promise<ActionResult> {
   // Best-effort revoke at Google using the decrypted refresh token; ignore any
   // failure (the token may already be revoked/expired). The decrypted token
   // exists only in server memory here and is never logged or returned.
-  const { data: secret } = await supabase
+  let secretClient: Awaited<ReturnType<typeof getGmailSecretClient>>;
+  try {
+    secretClient = await getGmailSecretClient(supabase, user.id, connection.id);
+  } catch {
+    return { ok: false, message: "Akses kredensial Gmail tidak tersedia." };
+  }
+  const { data: secret, error: secretError } = await secretClient
     .from("email_connection_secrets")
     .select("refresh_token")
     .eq("user_id", user.id)
     .eq("connection_id", connection.id)
     .maybeSingle();
 
+  if (secretError) return { ok: false, message: "Gagal memuat kredensial Gmail." };
   if (secret?.refresh_token) {
     try {
       const refreshToken = decryptSecret(secret.refresh_token);
@@ -500,7 +513,7 @@ export async function disconnectGmail(): Promise<ActionResult> {
   }
 
   // Delete the only copy of the encrypted tokens.
-  const { error: deleteError } = await supabase
+  const { error: deleteError } = await secretClient
     .from("email_connection_secrets")
     .delete()
     .eq("user_id", user.id)

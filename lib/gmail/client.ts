@@ -2,6 +2,7 @@ import { google, type gmail_v1 } from "googleapis";
 import type { OAuth2Client } from "google-auth-library";
 
 import { createOAuthClient } from "@/lib/gmail/oauth";
+import { getGmailSecretClient } from "@/lib/gmail/secret-client";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -60,7 +61,8 @@ export async function createGmailClient(
   userId: string,
   connectionId: string,
 ): Promise<gmail_v1.Gmail> {
-  const { data: secret, error: secretError } = await supabase
+  const secretClient = await getGmailSecretClient(supabase, userId, connectionId);
+  const { data: secret, error: secretError } = await secretClient
     .from("email_connection_secrets")
     .select("refresh_token, access_token, access_token_expires_at")
     .eq("user_id", userId)
@@ -94,7 +96,7 @@ export async function createGmailClient(
     });
   } else {
     authClient.setCredentials({ refresh_token: refreshToken });
-    await refreshAndPersist(supabase, userId, connectionId, authClient);
+    await refreshAndPersist(supabase, secretClient, userId, connectionId, authClient);
   }
 
   return google.gmail({ version: "v1", auth: authClient });
@@ -106,6 +108,7 @@ export async function createGmailClient(
  */
 async function refreshAndPersist(
   supabase: ServerSupabaseClient,
+  secretClient: Awaited<ReturnType<typeof getGmailSecretClient>>,
   userId: string,
   connectionId: string,
   authClient: OAuth2Client,
@@ -141,7 +144,7 @@ async function refreshAndPersist(
   const expiresAtIso =
     typeof expiryDate === "number" ? new Date(expiryDate).toISOString() : null;
 
-  const { error: persistError } = await supabase
+  const { error: persistError } = await secretClient
     .from("email_connection_secrets")
     .update({
       access_token: encryptSecret(accessToken),

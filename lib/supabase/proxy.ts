@@ -10,7 +10,7 @@ export async function updateSession(request: NextRequest) {
   // If the env vars are not set, skip proxy check. You can remove this
   // once you setup the project.
   if (!hasEnvVars) {
-    return supabaseResponse;
+    return new NextResponse("Service unavailable", { status: 503 });
   }
 
   // With Fluid compute, don't put this client in a global environment
@@ -62,6 +62,27 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/auth/login";
     return NextResponse.redirect(url);
+  }
+
+  // Supabase-issued AAL, never user-editable metadata. The database also
+  // independently enforces enrolled-account MFA for protected financial data.
+  if (user && !isPublicRequest && user.aal !== "aal2") {
+    const { data: assurance, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (error) return new NextResponse("Security verification unavailable", { status: 503, headers: { "Cache-Control": "no-store" } });
+    if (assurance?.nextLevel === "aal2" && assurance.currentLevel !== "aal2") {
+      if (pathname.startsWith("/api/")) return NextResponse.json({error:"Verifikasi authenticator diperlukan."},{status:403,headers:{"Cache-Control":"no-store"}});
+      const url=request.nextUrl.clone(); url.pathname="/auth/security"; url.search="";
+      const response=NextResponse.redirect(url);
+      supabaseResponse.cookies.getAll().forEach(c=>response.cookies.set(c));
+      response.headers.set("Cache-Control","private, no-store");
+      return response;
+    }
+  }
+
+  // Authenticated responses contain private financial data. Never let shared
+  // caches persist them; keep public assets and unauthenticated pages unchanged.
+  if (user && !isPublicRequest) {
+    supabaseResponse.headers.set("Cache-Control", "private, no-store");
   }
 
   // IMPORTANT: You *must* return the supabaseResponse object as it is.

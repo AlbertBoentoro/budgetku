@@ -44,6 +44,8 @@ export async function GET(request: Request) {
     );
   }
 
+  // Best-effort retention for bounded aggregate security metrics.
+  await supabase.rpc("security_prune_metrics_v1").then(({error})=>{if(error)console.warn("Security metric retention unavailable.");});
   let backupsCreated = 0;
   let backupsSkipped = 0;
   let failures = 0;
