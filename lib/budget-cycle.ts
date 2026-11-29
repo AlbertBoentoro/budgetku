@@ -22,6 +22,14 @@ export function addBudgetDays(date: string, days: number): string {
 export function budgetDaysBetween(start: string, end: string): number {
   return dayNumber(end) - dayNumber(start);
 }
+/** Two editable, inclusive dates for one complete 14-calendar-day cycle. */
+export function cycleDateRange(date: unknown, edited: "start" | "end"): {start:string;end:string} | null {
+  if (!isBudgetDate(date) || date < "2000-01-01" || date > "2099-12-31") return null;
+  const start = edited === "start" ? date : addBudgetDays(date, -(CYCLE_DAYS - 1));
+  const end = edited === "end" ? date : addBudgetDays(date, CYCLE_DAYS - 1);
+  if (start < "2000-01-01" || end > "2099-12-31") return null;
+  return {start,end};
+}
 export function jakartaMidnightISO(date: string): string {
   return new Date(dayNumber(date) * DAY_MS - WIB_MS).toISOString();
 }
