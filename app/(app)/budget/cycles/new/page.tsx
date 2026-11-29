@@ -7,5 +7,5 @@ export default function LegacyNewCyclePage({searchParams}:{searchParams:Promise<
 async function Forward({searchParams}:{searchParams:Promise<SearchParams>}) {
   const raw=(await searchParams).month;
   const month=Array.isArray(raw)?raw[0]:raw;
-  redirect("/budget/items/new"+(month?"?month="+encodeURIComponent(month):""));
+  return redirect("/budget/items/new"+(month?"?month="+encodeURIComponent(month):""));
 }
