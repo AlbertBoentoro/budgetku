@@ -21,6 +21,8 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { BudgetMonthSwitcher } from "@/components/finance/budget-month-switcher";
 import { BudgetSummary } from "@/components/finance/budget-summary";
 import { BudgetItemList } from "@/components/finance/budget-item-list";
+import { BudgetCycleSection } from "@/components/finance/budget-cycle-section";
+import { loadCycleMonth, combineCycleMonthlyTotals, type CycleMonthData } from "@/lib/budget-cycle-data";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { BudgetLoading } from "@/app/(app)/budget/loading";
@@ -90,16 +92,25 @@ async function BudgetContent({
     toMonthStorage(monthParam),
   );
 
+  let cycleData: CycleMonthData = {groups:[],upcoming:[],monthlyRows:[]};
+  let cycleIncomplete = false;
+  try { cycleData=await loadCycleMonth(supabase,user.id,monthParam); }
+  catch { cycleIncomplete=true; }
+  const cycleSection=<BudgetCycleSection data={cycleData} monthParam={monthParam} incomplete={cycleIncomplete}/>;
+  const cycleNote=cycleData.monthlyRows.length>0?<p className="px-1 text-body-sm text-on-surface-variant">Alokasi 14 hari dihitung proporsional berdasarkan hari dalam bulan ini. Sisa per siklus dapat berbeda.</p>:null;
+
   // Empty — no budget for the month. Distinct from the no-items state below.
   if (!budget) {
     return (
       <div className="flex flex-col gap-6">
         <BudgetMonthSwitcher monthParam={monthParam} />
+        {cycleData.monthlyRows.length>0&&<><BudgetSummary totals={combineCycleMonthlyTotals({planned:0,spent:0,remaining:0,isOverBudget:false},cycleData.monthlyRows)} incomplete={cycleIncomplete}/>{cycleNote}</>}
+        {cycleSection}
         <div className="flex flex-col items-center gap-4">
           <div className="flex flex-col items-center gap-2 pt-6">
             <Icon name="savings" size={28} className="text-on-surface-variant" />
             <EmptyState
-              title="Belum ada anggaran untuk bulan ini"
+              title="Belum ada anggaran bulanan untuk bulan ini"
               description="Buat anggaran bulan ini untuk menetapkan batas pengeluaran per kategori."
               className="py-0"
             />
@@ -165,7 +176,7 @@ async function BudgetContent({
     };
   });
 
-  const totals = computeBudgetTotals(views);
+  const totals = combineCycleMonthlyTotals(computeBudgetTotals(views),cycleData.monthlyRows);
 
   // Real days left in the selected month (date math, not money). Only shown for
   // the current/future month (N > 0); past months show no "days left" line.
@@ -176,7 +187,8 @@ async function BudgetContent({
       <BudgetMonthSwitcher monthParam={monthParam} />
 
       <div className="flex flex-col gap-2">
-        <BudgetSummary totals={totals} incomplete={spendingIncomplete} />
+        <BudgetSummary totals={totals} incomplete={spendingIncomplete || cycleIncomplete} />
+        {cycleNote}
         {daysLeft > 0 ? (
           <p className="px-1 text-body-sm text-on-surface-variant">
             Tersisa {daysLeft} hari bulan ini.
@@ -184,10 +196,11 @@ async function BudgetContent({
         ) : null}
       </div>
 
+      {cycleSection}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h2 className="text-title-md text-on-surface">
-            Batas Pengeluaran Kategori
+            Anggaran Bulanan
           </h2>
           <span className="rounded-full bg-surface-container px-2 py-0.5 text-label-md text-on-surface-variant">
             {views.length} Pos
