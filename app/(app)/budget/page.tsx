@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
+import { jakartaBudgetDate } from "@/lib/budget-cycle";
 import {
   computeBudgetTotals,
   computeCategorySpending,
@@ -21,7 +22,6 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { BudgetMonthSwitcher } from "@/components/finance/budget-month-switcher";
 import { BudgetSummary } from "@/components/finance/budget-summary";
 import { BudgetItemList } from "@/components/finance/budget-item-list";
-import { BudgetCycleSection } from "@/components/finance/budget-cycle-section";
 import { loadCycleMonth, combineCycleMonthlyTotals, type CycleMonthData } from "@/lib/budget-cycle-data";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -96,37 +96,9 @@ async function BudgetContent({
   let cycleIncomplete = false;
   try { cycleData=await loadCycleMonth(supabase,user.id,monthParam); }
   catch { cycleIncomplete=true; }
-  const cycleSection=<BudgetCycleSection data={cycleData} monthParam={monthParam} incomplete={cycleIncomplete}/>;
   const cycleNote=cycleData.monthlyRows.length>0?<p className="px-1 text-body-sm text-on-surface-variant">Alokasi 14 hari dihitung proporsional berdasarkan hari dalam bulan ini. Sisa per siklus dapat berbeda.</p>:null;
 
-  // Empty — no budget for the month. Distinct from the no-items state below.
-  if (!budget) {
-    return (
-      <div className="flex flex-col gap-6">
-        <BudgetMonthSwitcher monthParam={monthParam} />
-        {cycleData.monthlyRows.length>0&&<><BudgetSummary totals={combineCycleMonthlyTotals({planned:0,spent:0,remaining:0,isOverBudget:false},cycleData.monthlyRows)} incomplete={cycleIncomplete}/>{cycleNote}</>}
-        {cycleSection}
-        <div className="flex flex-col items-center gap-4">
-          <div className="flex flex-col items-center gap-2 pt-6">
-            <Icon name="savings" size={28} className="text-on-surface-variant" />
-            <EmptyState
-              title="Belum ada anggaran bulanan untuk bulan ini"
-              description="Buat anggaran bulan ini untuk menetapkan batas pengeluaran per kategori."
-              className="py-0"
-            />
-          </div>
-          <Button asChild className="h-11">
-            <Link href={`/budget/new?month=${monthParam}`}>
-              <Icon name="add" size={20} />
-              Tambah anggaran
-            </Link>
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  const items = await fetchBudgetItems(supabase, user.id, budget.id);
+  const items = budget ? await fetchBudgetItems(supabase, user.id, budget.id) : [];
 
   // De-duplicate defensively by category_id (first item per category wins) so
   // a race that produced a duplicate never doubles a category in the view.
@@ -196,47 +168,26 @@ async function BudgetContent({
         ) : null}
       </div>
 
-      {cycleSection}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h2 className="text-title-md text-on-surface">
-            Anggaran Bulanan
+            Batas Pengeluaran Kategori
           </h2>
           <span className="rounded-full bg-surface-container px-2 py-0.5 text-label-md text-on-surface-variant">
-            {views.length} Pos
+            {new Set([...views.map(v=>v.category_id),...cycleData.groups.map(g=>g.rule.category_id),...cycleData.upcoming.map(g=>g.rule.category_id)]).size} Pos
           </span>
         </div>
       </div>
 
-      {views.length === 0 ? (
-        // Empty — budget exists but has no category limits yet.
-        <div className="flex flex-col items-center gap-4">
-          <div className="flex flex-col items-center gap-2 pt-2">
-            <Icon name="category" size={28} className="text-on-surface-variant" />
-            <EmptyState
-              title="Belum ada batas kategori"
-              description="Tambahkan batas pengeluaran untuk kategori pertamamu."
-              className="py-0"
-            />
-          </div>
-          <Button asChild className="h-11 w-full">
-            <Link href={`/budget/items/new?month=${monthParam}`}>
-              <Icon name="add" size={20} />
-              Atur Anggaran Kategori
-            </Link>
-          </Button>
-        </div>
+      {views.length===0 && cycleData.groups.length===0 && cycleData.upcoming.length===0 && !cycleIncomplete ? (
+        <EmptyState title="Belum ada anggaran" description="Tambahkan batas pengeluaran per kategori."/>
       ) : (
-        <>
-          <BudgetItemList items={views} monthParam={monthParam} />
-          <Button asChild className="h-11 w-full">
-            <Link href={`/budget/items/new?month=${monthParam}`}>
-              <Icon name="add" size={20} />
-              Tambah kategori
-            </Link>
-          </Button>
-        </>
+        <BudgetItemList items={views} cycleGroups={[...cycleData.groups,...cycleData.upcoming]} monthParam={monthParam} today={jakartaBudgetDate()}/>
       )}
+      {cycleIncomplete && <p role="alert" className="text-sm text-expense">Sebagian anggaran belum dapat dimuat. Muat ulang.</p>}
+      <Button asChild className="h-11 w-full">
+        <Link href={`/budget/items/new?month=${monthParam}`}><Icon name="add" size={20}/> Tambah anggaran</Link>
+      </Button>
     </div>
   );
 }
