@@ -17,6 +17,7 @@ export interface BudgetItemFormInput {
   is_fixed?: boolean;
   period?: "monthly" | "biweekly";
   start_date?: string;
+  end_date?: string;
   notes?: string | null;
 }
 
@@ -108,6 +109,9 @@ function validateItem(
     if (!isBudgetDate(input.start_date) || input.start_date < "2000-01-01" || input.start_date >= "2100-01-01") {
       fieldErrors.start_date = "Pilih tanggal mulai yang valid (2000–2099).";
     }
+    if (input.end_date !== undefined && (!isBudgetDate(input.end_date) || input.end_date >= "2100-01-01" || (input.start_date && input.end_date < input.start_date))) {
+      fieldErrors.end_date = "Tanggal akhir tidak boleh sebelum tanggal mulai.";
+    }
     if (input.planned_amount > 1000000000000) fieldErrors.planned_amount = "Batas maksimal Rp1 triliun.";
   }
   return fieldErrors;
@@ -129,6 +133,11 @@ function cycleError(message: string): ActionResult {
     "Anggaran bulan yang sudah selesai tidak dapat dikonversi.",
     "Gunakan kategori asal saat mengubah periode.",
     "Tanggal mulai atau nominal tidak valid.",
+    "Tanggal akhir tidak boleh sebelum tanggal mulai.",
+    "Tanggal akhir tidak boleh sebelum hari ini atau awal aturan.",
+    "Tanggal akhir tidak boleh sebelum awal aturan.",
+    "Tanggal akhir harus mencapai siklus berikutnya jika nominal atau catatan berubah.",
+    "Anggaran sudah berakhir.",
     "Tanggal mulai baru minimal pada awal siklus berikutnya.",
     "Tanggal baru tidak boleh sebelum hari ini.",
     "Aturan anggaran sudah berubah atau tidak tersedia.",
@@ -137,10 +146,11 @@ function cycleError(message: string): ActionResult {
   return { ok:false, message: messages.includes(message) ? message : "Anggaran gagal disimpan. Periksa apakah kategori sudah dianggarkan." };
 }
 async function insertCycle(supabase: ServerSupabaseClient, input: BudgetItemFormInput, sourceId?: string): Promise<ActionResult> {
-  const {error} = await supabase.rpc("create_budget_14day_rule", {
+  const {error} = await supabase.rpc("create_budget_14day_rule_v2", {
     p_category_id: input.category_id, p_anchor: input.start_date!,
     p_amount: input.planned_amount, p_notes: input.notes?.trim() || undefined,
     p_monthly_item_id: sourceId,
+    p_end_date: input.end_date || undefined,
   });
   if (error) return cycleError(error.message);
   revalidateBudgetViews();
@@ -165,7 +175,7 @@ export async function reviseBudgetCycle(id:string,input:BudgetItemFormInput): Pr
   if(Object.keys(fieldErrors).length) return {ok:false,message:"Periksa kembali isian formulir.",fieldErrors};
   const {data:rule,error:lookupError}=await supabase.from("budget_14day_rules").select("category_id").eq("id",id).eq("user_id",user.id).is("effective_until",null).maybeSingle();
   if(lookupError||!rule||rule.category_id!==input.category_id) return {ok:false,message:"Aturan anggaran tidak tersedia."};
-  const {error}=await supabase.rpc("revise_budget_14day_rule",{p_rule_id:id,p_anchor:fixed.start_date!,p_amount:fixed.planned_amount,p_notes:fixed.notes?.trim()||undefined});
+  const {error}=await supabase.rpc("revise_budget_14day_rule_v2",{p_rule_id:id,p_anchor:fixed.start_date!,p_amount:fixed.planned_amount,p_notes:fixed.notes?.trim()||undefined,p_end_date:fixed.end_date||undefined});
   if(error) return cycleError(error.message);
   revalidateBudgetViews();
   return {ok:true};
@@ -174,7 +184,7 @@ export async function stopBudgetCycle(id:string): Promise<ActionResult> {
   const supabase=await createClient();
   const {data:{user}}=await supabase.auth.getUser();
   if(!user) return {ok:false,message:"Sesi berakhir."};
-  const {error}=await supabase.rpc("revise_budget_14day_rule",{p_rule_id:id,p_anchor:"2000-01-01",p_amount:1,p_stop:true});
+  const {error}=await supabase.rpc("revise_budget_14day_rule_v2",{p_rule_id:id,p_anchor:"2000-01-01",p_amount:1,p_stop:true});
   if(error) return cycleError(error.message);
   revalidateBudgetViews();
   return {ok:true};
