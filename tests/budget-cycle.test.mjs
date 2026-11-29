@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {isBudgetDate, jakartaBudgetDate, jakartaMidnightISO, budgetCycleAt, budgetCyclesInMonth, cycleOverlappingDays} from "../lib/budget-cycle.ts";
+import {cycleDateRange,isBudgetDate, jakartaBudgetDate, jakartaMidnightISO, budgetCycleAt, budgetCyclesInMonth, cycleOverlappingDays} from "../lib/budget-cycle.ts";
 
 test("fourteen-day cycle is anchored, crosses month and year",()=>{
   assert.equal(budgetCycleAt("2026-12-05","2026-12-04"),null);
@@ -42,4 +42,14 @@ test("invalid dates and leap day",()=>{
   assert.equal(cycles.length,1);assert.equal(cycles[0].end,"2026-12-19");
   const single=budgetCyclesInMonth("2026-12-05","2026-12-05",null,"2026-12","2026-12-05");
   assert.equal(single[0].end,"2026-12-06");
+});
+
+ test("editable start and end dates stay exactly fourteen inclusive days apart",()=>{
+  assert.deepEqual(cycleDateRange("2026-12-01","start"),{start:"2026-12-01",end:"2026-12-14"});
+  assert.deepEqual(cycleDateRange("2026-12-28","end"),{start:"2026-12-15",end:"2026-12-28"});
+  assert.deepEqual(cycleDateRange("2026-12-25","start"),{start:"2026-12-25",end:"2027-01-07"});
+  assert.deepEqual(cycleDateRange("2028-03-01","end"),{start:"2028-02-17",end:"2028-03-01"});
+  assert.equal(cycleDateRange("","start"),null);
+  assert.equal(cycleDateRange("2000-01-01","end"),null);
+  assert.equal(cycleDateRange("2099-12-31","start"),null);
 });
