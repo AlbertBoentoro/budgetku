@@ -29,3 +29,17 @@ test("invalid dates and leap day",()=>{
   assert.equal(isBudgetDate("2028-02-29"),true);
   assert.equal(budgetCycleAt("2028-02-23","2028-03-01").end,"2028-03-08");
 });
+
+ test("inclusive end date clips final cycle and prevents subsequent cycles",()=>{
+  const cycles=budgetCyclesInMonth("2026-12-05","2026-12-05",null,"2026-12","2026-12-22");
+  assert.deepEqual(cycles.map(c=>[c.start,c.end]),[["2026-12-05","2026-12-19"],["2026-12-19","2026-12-23"]]);
+  assert.equal(cycles[1].endISO,"2026-12-22T17:00:00.000Z");
+  assert.equal(cycleOverlappingDays(cycles[1],"2026-12"),4);
+  assert.deepEqual(budgetCyclesInMonth("2026-12-05","2026-12-05",null,"2027-01","2026-12-22"),[]);
+});
+ test("end date respects earlier version boundary and a one-day period",()=>{
+  const cycles=budgetCyclesInMonth("2026-12-05","2026-12-05","2026-12-19","2026-12","2026-12-22");
+  assert.equal(cycles.length,1);assert.equal(cycles[0].end,"2026-12-19");
+  const single=budgetCyclesInMonth("2026-12-05","2026-12-05",null,"2026-12","2026-12-05");
+  assert.equal(single[0].end,"2026-12-06");
+});
