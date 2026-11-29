@@ -7,7 +7,7 @@ test("MFA requires verified factor assurance at database and application boundar
  const s=read("docs/sql/2026-11-security-shield-completion.sql");
  assert.match(s,/auth\.mfa_factors/);assert.match(s,/auth\.sessions/);assert.match(s,/as restrictive for all to authenticated/i);assert.match(s,/set search_path = ''/);
  assert.match(read("lib/supabase/proxy.ts"),/getAuthenticatorAssuranceLevel/);
- assert.match(read("app/api/transactions/recovery/apply/route.ts"),/hasRequiredAssurance/);
+ assert.match(read("app/api/transactions/recovery/apply/route.ts"),/hasRecentRestoreAssurance/);
 });
 test("SOC requires configured allowlist and AAL2",()=>{
  const s=read("app/(app)/security-operations/page.tsx");assert.match(s,/SECURITY_ADMIN_USER_IDS/);assert.match(s,/aal!=="aal2"/);assert.ok(s.indexOf("notFound();")<s.indexOf('rpc("security_metrics_v1")'));

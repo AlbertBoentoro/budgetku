@@ -1,10 +1,11 @@
 import { revalidatePath } from "next/cache";
 import type { Json } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
-import { hasRequiredAssurance } from "@/lib/security/assurance";
+import { hasRecentRestoreAssurance } from "@/lib/security/assurance";
 import { consumeSecurityRequest } from "@/lib/security/rate-limit";
 import { buildUserBackup } from "@/lib/settings/backup";
-import { fetchVerifiedBackup, storeVerifiedBackup } from "@/lib/settings/backup-storage";
+import { fetchVerifiedBackup } from "@/lib/settings/backup-storage";
+import { storeVerifiedBackupForUser } from "@/lib/security/backup-writer";
 import { isBackupSnapshotFilename } from "@/lib/settings/backup-safety";
 import { sha256 } from "@/lib/settings/backup-storage-core.mjs";
 import { createSmartRestorePlan } from "@/lib/settings/smart-restore-plan.mjs";
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return fail("Silakan masuk kembali.", 401);
-  if (!(await hasRequiredAssurance(supabase,user.id))) return fail("Verifikasi authenticator diperlukan.",403);
+  if (!(await hasRecentRestoreAssurance(supabase,user.id))) return fail("Verifikasi authenticator di Pengaturan > Keamanan akun, lalu coba lagi.",403);
   const limit = await consumeSecurityRequest(user.id, "restore");
   if (limit === "limited") return fail("Terlalu banyak permintaan pemulihan. Coba lagi nanti.", 429);
   if (limit !== "allowed") return fail("Pemulihan sementara tidak tersedia.", 503);
@@ -193,7 +194,7 @@ export async function POST(request: Request) {
 
     // Preserve present ledger BEFORE attempting financial mutation. If RPC
     // fails, PostgreSQL rolls back all inserts, and this snapshot stays intact.
-    const safety = await storeVerifiedBackup(supabase, user.id, current);
+    const safety = await storeVerifiedBackupForUser(supabase, user.id, current);
     const { data: restoredCount, error } = await supabase.rpc(
       "restore_selected_transactions_v1",
       { p_rows: verifiedRows },

@@ -41,3 +41,9 @@ Next.js 16.4.5 is the security patch baseline for the November advisories. Lockf
 - Firewall draft log-only rules require review/publish in Vercel. Never challenge OAuth callbacks, cron, Gmail webhook, or normal PWA assets. JA4 is a shared signal, not identity. Bot detection does not imply all automated traffic is malicious.
 - Gmail grant migration still requires real connect/sync/refresh/disconnect validation before activation; current main has no Pub/Sub push webhook route. Do not claim automatic webhook validation is active.
 - CSP report-only until assets and inline scripts have been tested; no claim of full XSS mitigation.
+
+## Final integration safeguards
+- Only the server writes backup snapshots and latest.json; direct Storage API insert/update is denied after the new preview is deployed. The normal cron remains unchanged.
+- Privileged operations check the live database session guard, not only the token AAL. Restore requires TOTP in the preceding ten minutes for enrolled accounts. This is an application restore-path control; ordinary authorized transaction CRUD remains available according to RLS.
+- Vercel active config: preview-only exploit probe log and IP-rate observation, project-wide Bot Protection log. No user traffic is intentionally blocked by the new edge rules. JA4-specific rate rule rejected by the plan; no billing change.
+- Do not revoke Gmail grants until actual OAuth integration is verified. The existing manual connection remains usable during compatibility testing.
