@@ -28,5 +28,5 @@ async function Content({params,searchParams}:Props) {
   }
   async function action(input:BudgetItemFormInput) {"use server";return reviseBudgetCycle(id,input)}
   async function stop() {"use server";return stopBudgetCycle(id)}
-  return <BudgetItemForm mode="edit" action={action} stopAction={stop} categories={categories} monthParam={monthParam} lockedPeriod="biweekly" effectiveFrom={rule.effective_from} initialValues={{category_id:rule.category_id,planned_amount:Number(rule.planned_amount),is_fixed:false,notes:rule.notes,period:"biweekly",start_date:rule.anchor_date,end_date:rule.end_date}}/>;
+  return <BudgetItemForm mode="edit" action={action} stopAction={stop} categories={categories} monthParam={monthParam} lockedPeriod="biweekly" effectiveFrom={rule.effective_from} initialValues={{category_id:rule.category_id,planned_amount:Number(rule.planned_amount),is_fixed:false,notes:rule.notes,period:"biweekly",start_date:rule.anchor_date,legacy_end_date:rule.end_date}}/>;
 }
