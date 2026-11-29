@@ -168,6 +168,7 @@ export type Database = {
           created_at: string
           effective_from: string
           effective_until: string | null
+          end_date: string | null
           id: string
           notes: string | null
           planned_amount: number
@@ -179,6 +180,7 @@ export type Database = {
           created_at?: string
           effective_from: string
           effective_until?: string | null
+          end_date?: string | null
           id?: string
           notes?: string | null
           planned_amount: number
@@ -190,6 +192,7 @@ export type Database = {
           created_at?: string
           effective_from?: string
           effective_until?: string | null
+          end_date?: string | null
           id?: string
           notes?: string | null
           planned_amount?: number
@@ -853,6 +856,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_budget_14day_rule_v2: {
+        Args: { p_amount: number; p_anchor: string; p_category_id: string; p_monthly_item_id?: string; p_notes?: string; p_end_date?: string }
+        Returns: string
+      }
+      revise_budget_14day_rule_v2: {
+        Args: { p_amount: number; p_anchor: string; p_notes?: string; p_rule_id: string; p_stop?: boolean; p_end_date?: string }
+        Returns: undefined
+      }
       create_budget_14day_rule: {
         Args: { p_amount: number; p_anchor: string; p_category_id: string; p_monthly_item_id?: string; p_notes?: string }
         Returns: string
