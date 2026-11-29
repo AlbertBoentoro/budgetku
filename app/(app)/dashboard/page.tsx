@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
+import { loadCycleMonth, combineCycleMonthlyTotals } from "@/lib/budget-cycle-data";
 import {
   computeAccountBalances,
   getAccountTypeMeta,
@@ -108,9 +109,9 @@ async function loadBudgetSummary(
       userId,
       toMonthStorage(month),
     );
-    if (!budget) return empty;
-
-    const items = await fetchBudgetItems(supabase, userId, budget.id);
+    const cycleResult = await settle(loadCycleMonth(supabase,userId,month));
+    const cycleRows = cycleResult.ok ? cycleResult.value.monthlyRows : [];
+    const items = budget ? await fetchBudgetItems(supabase, userId, budget.id) : [];
 
     // De-duplicate defensively by category_id (first item per category wins).
     const seenCategories = new Set<string>();
@@ -157,15 +158,15 @@ async function loadBudgetSummary(
       };
     });
 
-    const totals = computeBudgetTotals(views);
+    const totals = combineCycleMonthlyTotals(computeBudgetTotals(views),cycleRows);
     return {
-      hasBudget: true,
+      hasBudget: Boolean(budget)||cycleRows.length>0,
       planned: totals.planned,
       spent: totals.spent,
       remaining: totals.remaining,
       // Same clamp as computeItemUsage.barPercent, applied to the totals.
       barPercent: computeItemUsage(totals.planned, totals.spent).barPercent,
-      incomplete: !spendingResult.ok,
+      incomplete: !spendingResult.ok || !cycleResult.ok,
     };
   } catch {
     return { ...empty, incomplete: true };
