@@ -186,6 +186,22 @@ export function BudgetItemForm({
     };
   }
 
+  // Successful creation must not leave a stale draft in the router cache.
+  // Failed saves retain input, and editing an existing budget is not a new draft.
+  function resetCreateForm() {
+    setCategoryId("");
+    setPeriod(lockedPeriod ?? "monthly");
+    setStartDate(monthParam + "-01");
+    setAmountInput("");
+    setAmountCaret(null);
+    setNotes("");
+    setFieldErrors({});
+    setFormError(null);
+    setShowCategoryCreator(false);
+    setNewCategoryName("");
+    setCategoryCreateError(null);
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
@@ -197,7 +213,12 @@ export function BudgetItemForm({
     startTransition(async () => {
       const result = await action(input);
       if (result.ok) {
-        router.push(`/budget?month=${monthParam}`);
+        if (mode === "create") {
+          resetCreateForm();
+          router.replace(`/budget?month=${monthParam}`);
+        } else {
+          router.push(`/budget?month=${monthParam}`);
+        }
         router.refresh();
         return;
       }
