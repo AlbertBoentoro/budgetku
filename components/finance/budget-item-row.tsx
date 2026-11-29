@@ -11,6 +11,7 @@ import { budgetCategoryHistoryHref } from "@/lib/budget-history-link";
 import {
   deleteBudgetItem,
   stopBudgetCycle,
+  deleteBudgetCyclesForCategory,
   type ActionResult,
 } from "@/app/(app)/budget/actions";
 import { AmountText } from "@/components/finance/amount-text";
@@ -205,6 +206,10 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
   const color=status==="over"?"bg-expense":status==="at_limit"?"bg-orange-500":status==="near"?"bg-amber-500":"bg-income";
   const statusLabel=status==="over"?"Melebihi batas":status==="at_limit"?"Di batas":status==="near"?"Mendekati batas":"Normal";
   const statusColor=status==="over"?"text-expense":status==="at_limit"?"text-orange-700 dark:text-orange-400":status==="near"?"text-amber-700 dark:text-amber-500":"text-income";
+  function handleCycleDelete(){
+    if(!window.confirm(`Hapus seluruh anggaran 14 hari untuk "${label}", termasuk siklus sebelumnya? Transaksi dan kategori tidak ikut dihapus. Tindakan ini tidak dapat dibatalkan.`))return;
+    startTransition(async()=>{const result=await deleteBudgetCyclesForCategory(rule.category_id);if(!result.ok)onError(result.message);});
+  }
   function handleStop(){
     if(!editable||!window.confirm("Hentikan anggaran ini? Riwayat tetap tersimpan."))return;
     startTransition(async()=>{const result=await stopBudgetCycle(editable.id);if(!result.ok)onError(result.message);});
@@ -216,7 +221,14 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
         <span className="flex min-w-0 flex-1 flex-col"><span className="break-words text-body-md text-on-surface">{label}</span><span className="text-label-xs text-on-surface-variant">Setiap 14 hari · Lihat riwayat transaksi</span></span>
       </button>
       <span className="flex shrink-0 flex-col items-end"><AmountText value={usage.spent} size="none" className="text-currency-body text-on-surface"/><span className="text-label-xs text-on-surface-variant">Terpakai</span></span>
-      {editable&&<DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 text-on-surface-variant" aria-label={`Aksi untuk ${label}`} disabled={pending}><Icon name="more_vert" size={20}/></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem asChild><Link href={`/budget/cycles/${editable.id}/edit?month=${monthParam}`}><Icon name="edit" size={18}/> Edit</Link></DropdownMenuItem><DropdownMenuSeparator/><DropdownMenuItem onSelect={handleStop} className="text-expense focus:text-expense"><Icon name="delete" size={18}/> Hentikan</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 text-on-surface-variant" aria-label={`Aksi untuk ${label}`} disabled={pending}><Icon name="more_vert" size={20}/></Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {editable&&<><DropdownMenuItem asChild><Link href={`/budget/cycles/${editable.id}/edit?month=${monthParam}`}><Icon name="edit" size={18}/> Edit</Link></DropdownMenuItem>
+          <DropdownMenuItem onSelect={handleStop}>Hentikan</DropdownMenuItem><DropdownMenuSeparator/></>}
+          <DropdownMenuItem onSelect={handleCycleDelete} className="text-expense focus:text-expense"><Icon name="delete" size={18}/> Hapus</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
     {cycles.length>0?<select aria-label={`Siklus ${label}`} value={cycle?.window.start??""} onChange={e=>setSelected(e.target.value)} className="h-10 w-full rounded-md border border-input bg-transparent px-2 text-sm text-foreground">
       {cycles.map(c=><option key={c.window.start} value={c.window.start}>{formatBudgetDate(c.window.start)} – {formatBudgetDate(addBudgetDays(c.window.end,-1))}{c.window.start<=today&&today<c.window.end?" · Aktif":""}</option>)}
