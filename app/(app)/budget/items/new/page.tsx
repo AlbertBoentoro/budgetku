@@ -82,11 +82,6 @@ async function NewBudgetItemContent({
     budget ? fetchBudgetItems(supabase, user.id, budget.id) : Promise.resolve([]),
   ]);
 
-  // No expense categories available to budget at all.
-  if (categories.length === 0) {
-    return <NoCategoriesState monthParam={monthParam} />;
-  }
-
   const usedCategoryIds = existingItems.map((item) => item.category_id);
 
   // The server action resolves the selected month's budget only for monthly items.
@@ -115,19 +110,6 @@ function FormSkeleton() {
           <div className="h-11 w-full rounded-md bg-muted" />
         </div>
       ))}
-    </div>
-  );
-}
-
-function NoCategoriesState({ monthParam }: { monthParam: string }) {
-  return (
-    <div className="flex flex-col items-center gap-4 py-10 text-center">
-      <p className="max-w-xs text-sm text-muted-foreground">
-        Belum ada kategori pengeluaran yang bisa dianggarkan.
-      </p>
-      <Button asChild variant="outline" className="h-11">
-        <Link href={`/budget?month=${monthParam}`}>Kembali ke anggaran</Link>
-      </Button>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { createUserCategory } from "@/app/(app)/transactions/category-actions";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
@@ -35,13 +36,11 @@ interface BudgetItemFormProps {
   action: (input: BudgetItemFormInput) => Promise<ActionResult>;
   categories: CategoryRow[];
   monthParam: string;
-  // Categories already budgeted this month: hidden on create to prevent a
-  // duplicate; the item's own category stays available on edit.
+  // Show existing categories too; server guards overlapping budgets.
   usedCategoryIds?: string[];
   initialValues?: BudgetItemFormInitialValues;
   cancelHref?: string;
   lockedPeriod?: "biweekly";
-  stopAction?: () => Promise<ActionResult>;
   effectiveFrom?: string;
 }
 
@@ -62,26 +61,19 @@ export function BudgetItemForm({
   initialValues,
   cancelHref,
   lockedPeriod,
-  stopAction,
   effectiveFrom,
 }: BudgetItemFormProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  // On create, hide already-budgeted categories so a duplicate cannot be
-  // chosen. On edit, keep the item's current category selectable.
-  const usedSet = useMemo(
-    () => new Set(usedCategoryIds),
-    [usedCategoryIds],
-  );
-  const categoryOptions = useMemo(
-    () =>
-      categories.filter(
-        (c) =>
-          !usedSet.has(c.id) || c.id === initialValues?.category_id,
-      ),
-    [categories, usedSet, initialValues?.category_id],
-  );
+  const usedSet=useMemo(()=>new Set(usedCategoryIds),[usedCategoryIds]);
+  const [createdCategories,setCreatedCategories]=useState<Array<{id:string;name:string}>>([]);
+  const [showCategoryCreator,setShowCategoryCreator]=useState(false);
+  const [newCategoryName,setNewCategoryName]=useState("");
+  const [categoryCreating,setCategoryCreating]=useState(false);
+  const [categoryCreateError,setCategoryCreateError]=useState<string|null>(null);
+  const categoryOptions=useMemo(()=>[...categories,...createdCategories.filter(c=>!categories.some(row=>row.id===c.id))].sort((a,b)=>a.name.localeCompare(b.name)),[categories,createdCategories]);
+  const newCategoryId=useId();
 
   const [categoryId, setCategoryId] = useState(
     initialValues?.category_id ?? "",
@@ -133,6 +125,22 @@ export function BudgetItemForm({
   const categoryErrId = useId();
   const amountErrId = useId();
 
+  async function handleCreateCategory(){
+    if(categoryCreating||lockedPeriod)return;
+    const name=newCategoryName.trim();
+    if(!name){setCategoryCreateError("Nama kategori wajib diisi.");return;}
+    setCategoryCreating(true);setCategoryCreateError(null);
+    try{
+      const result=await createUserCategory({name,category_type:"expense"});
+      if(!result.ok){setCategoryCreateError(result.message);return;}
+      setCreatedCategories(current=>current.some(c=>c.id===result.category.id)?current:[...current,result.category]);
+      setCategoryId(result.category.id);
+      setFieldErrors(current=>({...current,category_id:undefined}));
+      setShowCategoryCreator(false);setNewCategoryName("");
+    }catch{setCategoryCreateError("Kategori belum tersimpan. Coba lagi.");}
+    finally{setCategoryCreating(false);}
+  }
+
   function validateClient(): {
     errors: FieldErrors;
     input: BudgetItemFormInput | null;
@@ -142,7 +150,7 @@ export function BudgetItemForm({
     if (!categoryId) {
       errors.category_id = "Pilih kategori pengeluaran.";
     } else if (
-      usedSet.has(categoryId) &&
+      period === "monthly" && usedSet.has(categoryId) &&
       categoryId !== initialValues?.category_id
     ) {
       errors.category_id = "Kategori ini sudah dianggarkan.";
@@ -178,6 +186,22 @@ export function BudgetItemForm({
     };
   }
 
+  // Successful creation must not leave a stale draft in the router cache.
+  // Failed saves retain input, and editing an existing budget is not a new draft.
+  function resetCreateForm() {
+    setCategoryId("");
+    setPeriod(lockedPeriod ?? "monthly");
+    setStartDate(monthParam + "-01");
+    setAmountInput("");
+    setAmountCaret(null);
+    setNotes("");
+    setFieldErrors({});
+    setFormError(null);
+    setShowCategoryCreator(false);
+    setNewCategoryName("");
+    setCategoryCreateError(null);
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
@@ -189,7 +213,12 @@ export function BudgetItemForm({
     startTransition(async () => {
       const result = await action(input);
       if (result.ok) {
-        router.push(`/budget?month=${monthParam}`);
+        if (mode === "create") {
+          resetCreateForm();
+          router.replace(`/budget?month=${monthParam}`);
+        } else {
+          router.push(`/budget?month=${monthParam}`);
+        }
         router.refresh();
         return;
       }
@@ -200,31 +229,7 @@ export function BudgetItemForm({
     });
   }
 
-  function handleStop() {
-    if (!stopAction || !window.confirm("Hentikan anggaran 14 hari? Siklus yang sudah berjalan dan riwayatnya tetap disimpan.")) return;
-    startTransition(async () => {
-      const result = await stopAction();
-      if (result.ok) { router.push(`/budget?month=${monthParam}`); router.refresh(); }
-      else setFormError(result.message);
-    });
-  }
-
   const submitLabel = mode === "create" ? "Tambah anggaran" : "Simpan perubahan";
-
-  // No selectable categories left to budget (create flow): guide the user back
-  // rather than render an empty select.
-  if (mode === "create" && categoryOptions.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-4 py-10 text-center">
-        <p className="max-w-xs text-sm text-muted-foreground">
-          Semua kategori pengeluaran sudah dianggarkan untuk bulan ini.
-        </p>
-        <Button asChild variant="outline" className="h-11">
-          <Link href={cancelHref ?? `/budget?month=${monthParam}`}>Kembali ke anggaran</Link>
-        </Button>
-      </div>
-    );
-  }
 
   return (
     <form onSubmit={handleSubmit} className="flex w-full min-w-0 max-w-full flex-col gap-6" noValidate>
@@ -234,18 +239,29 @@ export function BudgetItemForm({
           id={categoryFieldId}
           value={categoryId}
           disabled={Boolean(lockedPeriod && mode === "edit")}
-          onChange={(e) => setCategoryId(e.target.value)}
+          onChange={(e)=>{
+            if(e.target.value==="__create_category__"){setShowCategoryCreator(true);setCategoryCreateError(null);return;}
+            setCategoryId(e.target.value);setShowCategoryCreator(false);
+            setFieldErrors(current=>({...current,category_id:undefined}));
+          }}
           aria-invalid={fieldErrors.category_id ? true : undefined}
           aria-describedby={fieldErrors.category_id ? categoryErrId : undefined}
           className={cn(selectClassName)}
         >
           <option value="">Pilih kategori</option>
+          {!lockedPeriod&&<option value="__create_category__">+ Tambah kategori sendiri</option>}
           {categoryOptions.map((category) => (
             <option key={category.id} value={category.id}>
-              {category.name}
+              {category.name}{usedSet.has(category.id)&&category.id!==initialValues?.category_id?" · Sudah dianggarkan":""}
             </option>
           ))}
         </select>
+        {showCategoryCreator&&!lockedPeriod&&<div className="flex flex-col gap-2 rounded-md border border-outline-variant p-3">
+          <Label htmlFor={newCategoryId}>Nama kategori baru</Label>
+          <Input id={newCategoryId} value={newCategoryName} maxLength={60} onChange={e=>setNewCategoryName(e.target.value)} placeholder="Masukkan nama kategori" className="h-11" disabled={categoryCreating}/>
+          {categoryCreateError&&<p role="alert" className="text-sm text-expense">{categoryCreateError}</p>}
+          <div className="flex gap-2"><Button type="button" className="flex-1" disabled={categoryCreating||!newCategoryName.trim()} onClick={handleCreateCategory}>{categoryCreating?"Menyimpan...":"Simpan dan pilih kategori"}</Button><Button type="button" variant="outline" disabled={categoryCreating} onClick={()=>{setShowCategoryCreator(false);setNewCategoryName("");setCategoryCreateError(null);}}>Batal</Button></div>
+        </div>}
         {fieldErrors.category_id ? (
           <p
             id={categoryErrId}
@@ -322,14 +338,13 @@ export function BudgetItemForm({
       ) : null}
 
       <div className="flex items-center gap-3">
-        <Button type="submit" className="h-11 flex-1" disabled={isPending}>
+        <Button type="submit" className="h-11 flex-1" disabled={isPending||categoryCreating||showCategoryCreator}>
           {isPending ? "Menyimpan..." : submitLabel}
         </Button>
         <Button asChild type="button" variant="outline" className="h-11">
           <Link href={cancelHref ?? `/budget?month=${monthParam}`}>Batal</Link>
         </Button>
       </div>
-      {stopAction && <Button type="button" variant="outline" className="h-11 text-expense" disabled={isPending} onClick={handleStop}>Hentikan anggaran 14 hari</Button>}
     </form>
   );
 }

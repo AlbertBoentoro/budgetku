@@ -10,7 +10,7 @@ import { getBudgetLimitStatus } from "@/lib/budget-limit-status";
 import { budgetCategoryHistoryHref } from "@/lib/budget-history-link";
 import {
   deleteBudgetItem,
-  stopBudgetCycle,
+  deleteBudgetCyclesForCategory,
   type ActionResult,
 } from "@/app/(app)/budget/actions";
 import { AmountText } from "@/components/finance/amount-text";
@@ -194,10 +194,9 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
   const cycles=groups.flatMap(g=>g.cycles.map(c=>({...c,rule:g.rule}))).sort((a,b)=>a.window.start.localeCompare(b.window.start));
   const editable=groups.find(g=>!g.rule.effective_until&&(!g.rule.end_date||g.rule.end_date>=today))?.rule;
   const defaultCycle=cycles.find(c=>c.window.start<=today&&today<c.window.end)??(cycles.find(c=>c.window.start>today)??cycles[cycles.length-1]);
-  const [selected,setSelected]=useState(defaultCycle?.window.start??"");
   const [showHistory,setShowHistory]=useState(false);
   const [pending,startTransition]=useTransition();
-  const cycle=cycles.find(c=>c.window.start===selected)??defaultCycle;
+  const cycle=defaultCycle;
   const rule=cycle?.rule??editable??groups[0].rule;
   const usage=cycle?.usage??computeItemUsage(Number(rule.planned_amount),0);
   const label=groups[0].categoryName;
@@ -205,9 +204,9 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
   const color=status==="over"?"bg-expense":status==="at_limit"?"bg-orange-500":status==="near"?"bg-amber-500":"bg-income";
   const statusLabel=status==="over"?"Melebihi batas":status==="at_limit"?"Di batas":status==="near"?"Mendekati batas":"Normal";
   const statusColor=status==="over"?"text-expense":status==="at_limit"?"text-orange-700 dark:text-orange-400":status==="near"?"text-amber-700 dark:text-amber-500":"text-income";
-  function handleStop(){
-    if(!editable||!window.confirm("Hentikan anggaran ini? Riwayat tetap tersimpan."))return;
-    startTransition(async()=>{const result=await stopBudgetCycle(editable.id);if(!result.ok)onError(result.message);});
+  function handleCycleDelete(){
+    if(!window.confirm(`Hapus seluruh anggaran 14 hari untuk "${label}", termasuk siklus sebelumnya? Transaksi dan kategori tidak ikut dihapus. Tindakan ini tidak dapat dibatalkan.`))return;
+    startTransition(async()=>{const result=await deleteBudgetCyclesForCategory(rule.category_id);if(!result.ok)onError(result.message);});
   }
   return <li className="flex flex-col gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-3.5">
     <div className="flex items-start gap-3">
@@ -216,15 +215,25 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
         <span className="flex min-w-0 flex-1 flex-col"><span className="break-words text-body-md text-on-surface">{label}</span><span className="text-label-xs text-on-surface-variant">Setiap 14 hari · Lihat riwayat transaksi</span></span>
       </button>
       <span className="flex shrink-0 flex-col items-end"><AmountText value={usage.spent} size="none" className="text-currency-body text-on-surface"/><span className="text-label-xs text-on-surface-variant">Terpakai</span></span>
-      {editable&&<DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 text-on-surface-variant" aria-label={`Aksi untuk ${label}`} disabled={pending}><Icon name="more_vert" size={20}/></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem asChild><Link href={`/budget/cycles/${editable.id}/edit?month=${monthParam}`}><Icon name="edit" size={18}/> Edit</Link></DropdownMenuItem><DropdownMenuSeparator/><DropdownMenuItem onSelect={handleStop} className="text-expense focus:text-expense"><Icon name="delete" size={18}/> Hentikan</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 text-on-surface-variant" aria-label={`Aksi untuk ${label}`} disabled={pending}><Icon name="more_vert" size={20}/></Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {editable&&<><DropdownMenuItem asChild><Link href={`/budget/cycles/${editable.id}/edit?month=${monthParam}`}><Icon name="edit" size={18}/> Edit</Link></DropdownMenuItem>
+          <DropdownMenuSeparator/></>}
+          <DropdownMenuItem onSelect={handleCycleDelete} className="text-expense focus:text-expense"><Icon name="delete" size={18}/> Hapus</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
-    {cycles.length>0?<select aria-label={`Siklus ${label}`} value={cycle?.window.start??""} onChange={e=>setSelected(e.target.value)} className="h-10 w-full rounded-md border border-input bg-transparent px-2 text-sm text-foreground">
-      {cycles.map(c=><option key={c.window.start} value={c.window.start}>{formatBudgetDate(c.window.start)} – {formatBudgetDate(addBudgetDays(c.window.end,-1))}{c.window.start<=today&&today<c.window.end?" · Aktif":""}</option>)}
-    </select>:<p className="text-label-md text-on-surface-variant">Mulai {formatBudgetDate(rule.effective_from)}</p>}
     {rule.end_date&&<p className="text-label-xs text-on-surface-variant">{rule.end_date<today?"Berakhir":"Tanggal akhir"}: {formatBudgetDate(rule.end_date)}</p>}
     <div className="flex items-center justify-between gap-3 text-label-md text-on-surface-variant"><span>Batas <AmountText value={usage.planned} size="none" className="text-label-md"/></span><span>Sisa <AmountText value={usage.remaining} size="none" tone={usage.isOverBudget?"expense":"default"} className="text-label-md"/></span></div>
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-low" role="progressbar" aria-valuenow={Math.round(usage.barPercent)} aria-valuemin={0} aria-valuemax={100} aria-label={`${label} pemakaian`}><div className={`h-full rounded-full ${color}`} style={{width:`${usage.barPercent}%`}}/></div>
     <div className="flex items-center justify-between gap-2 text-body-sm"><span className="text-on-surface-variant">{Math.round(usage.ratio*100)}% terpakai</span><span className={`flex items-center gap-1 font-semibold ${statusColor}`}><Icon name={status==="over"?"error":status==="normal"?"check_circle":"warning"} size={16}/>{statusLabel}</span></div>
-    {showHistory&&<div className="border-t border-outline-variant pt-2"><h3 className="text-label-md font-medium">Riwayat transaksi</h3>{!cycle?.transactions.length?<p className="py-2 text-body-sm text-on-surface-variant">Belum ada pengeluaran pada periode ini.</p>:<ul className="divide-y divide-outline-variant">{cycle.transactions.map(t=><li key={t.id} className="flex justify-between gap-2 py-2"><div className="min-w-0"><p className="break-words text-body-sm">{t.merchant||t.description||label}</p><p className="text-label-xs text-on-surface-variant">{formatBudgetDate(jakartaBudgetDate(new Date(t.transaction_at)))}</p></div><AmountText value={Number(t.amount)} size="sm" tone="expense"/></li>)}</ul>}</div>}
+    {showHistory&&<div className="border-t border-outline-variant pt-2">
+      <h3 className="text-label-md font-medium">Riwayat transaksi</h3>
+      {cycles.length===0?<p className="py-2 text-body-sm text-on-surface-variant">Mulai {formatBudgetDate(rule.effective_from)}. Belum ada pengeluaran.</p>:cycles.map(c=><div key={c.window.start} className="mt-3">
+        <p className="text-label-xs text-on-surface-variant">{formatBudgetDate(c.window.start)} – {formatBudgetDate(addBudgetDays(c.window.end,-1))}{c.window.start<=today&&today<c.window.end?" · Aktif":""}</p>
+        {!c.transactions.length?<p className="py-2 text-body-sm text-on-surface-variant">Belum ada pengeluaran pada periode ini.</p>:<ul className="divide-y divide-outline-variant">{c.transactions.map(t=><li key={t.id} className="flex justify-between gap-2 py-2"><div className="min-w-0"><p className="break-words text-body-sm">{t.merchant||t.description||label}</p><p className="text-label-xs text-on-surface-variant">{formatBudgetDate(jakartaBudgetDate(new Date(t.transaction_at)))}</p></div><AmountText value={Number(t.amount)} size="sm" tone="expense"/></li>)}</ul>}
+      </div>)}
+    </div>}
   </li>;
 }

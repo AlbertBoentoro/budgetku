@@ -460,3 +460,15 @@ export async function deleteBudgetItem(id: string): Promise<ActionResult> {
   revalidatePath("/budget");
   return { ok: true };
 }
+
+/** Delete the selected user's 14-day budget rules for this category only. */
+export async function deleteBudgetCyclesForCategory(categoryId:string):Promise<ActionResult> {
+  if(typeof categoryId!=="string"||!categoryId.trim())return {ok:false,message:"Kategori tidak valid."};
+  const supabase=await createClient();
+  const {data:{user}}=await supabase.auth.getUser();
+  if(!user)return {ok:false,message:"Sesi berakhir. Silakan masuk kembali."};
+  const {data,error}=await supabase.from("budget_14day_rules").delete().eq("user_id",user.id).eq("category_id",categoryId).select("id");
+  if(error||!data?.length)return {ok:false,message:"Anggaran 14 hari tidak ditemukan atau gagal dihapus."};
+  revalidateBudgetViews();
+  return {ok:true};
+}
