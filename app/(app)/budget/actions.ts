@@ -238,6 +238,23 @@ export async function createBudget(
   return { ok: true };
 }
 
+// Single creation entrypoint, also works in a month without a monthly budget.
+export async function addBudgetForPeriod(monthParam: string, input: BudgetItemFormInput): Promise<ActionResult> {
+  if (input.period === "biweekly") return createBudgetCycle(input);
+  const fieldErrors=validateItem(input);
+  if(Object.keys(fieldErrors).length) return {ok:false,message:"Periksa kembali isian formulir.",fieldErrors};
+  if(!isMonthParam(monthParam)||!isBudgetDate(toMonthStorage(monthParam))) return {ok:false,message:"Bulan tidak valid."};
+  const supabase=await createClient();
+  const {data:{user}}=await supabase.auth.getUser();
+  if(!user) return {ok:false,message:"Sesi berakhir."};
+  if(!(await canUseExpenseCategory(supabase,user.id,input.category_id))) return {ok:false,message:"Kategori tidak tersedia."};
+  const find=()=>supabase.from("budgets").select("id").eq("user_id",user.id).eq("month",toMonthStorage(monthParam)).maybeSingle();
+  let {data:budget,error}=await find();
+  if(error) return {ok:false,message:"Anggaran belum dapat dimuat."};
+  if(!budget){await createBudget(monthParam);({data:budget,error}=await find());if(error||!budget)return {ok:false,message:"Anggaran gagal dibuat."};}
+  return addBudgetItem(budget.id,input);
+}
+
 // Optional: edit a budget's name/notes. Scoped by id AND user_id.
 export async function updateBudget(
   id: string,
