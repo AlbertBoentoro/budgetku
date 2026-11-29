@@ -89,8 +89,7 @@ async function NewBudgetItemContent({
 
   const usedCategoryIds = existingItems.map((item) => item.category_id);
 
-  // Bound server action: budget id is fixed server-side; addBudgetItem
-  // re-checks ownership, category usability, and the duplicate guard.
+  // The server action resolves the selected month's budget only for monthly items.
   async function action(input: BudgetItemFormInput): Promise<ActionResult> {
     "use server";
     return addBudgetForPeriod(monthParam,input);
