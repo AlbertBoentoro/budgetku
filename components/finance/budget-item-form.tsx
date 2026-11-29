@@ -6,7 +6,7 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 import type { CategoryRow } from "@/lib/budgets";
-import { addBudgetDays, budgetCycleAt, formatBudgetDate, isBudgetDate } from "@/lib/budget-cycle";
+import { cycleDateRange, formatBudgetDate } from "@/lib/budget-cycle";
 import {
   applyOpeningBalanceEdit,
   openingBalanceInputFromValue,
@@ -26,7 +26,7 @@ export interface BudgetItemFormInitialValues {
   is_fixed: boolean;
   period?: "monthly" | "biweekly";
   start_date?: string;
-  end_date?: string | null;
+  legacy_end_date?: string | null;
   notes: string | null;
 }
 
@@ -88,13 +88,13 @@ export function BudgetItemForm({
   );
   const [period, setPeriod] = useState<"monthly" | "biweekly">(lockedPeriod ?? initialValues?.period ?? "monthly");
   const [startDate, setStartDate] = useState(initialValues?.start_date ?? monthParam + "-01");
-  const [endDate, setEndDate] = useState(initialValues?.end_date ?? "");
+  const range = cycleDateRange(startDate,"start");
+  const endDate = range?.end ?? "";
   const endDateId = useId();
   const endDateErrorId = useId();
   const periodId = useId();
   const startDateId = useId();
   const startDateErrorId = useId();
-  const firstCycle = isBudgetDate(startDate) ? budgetCycleAt(startDate,startDate) : null;
   const [amountInput, setAmountInput] = useState(
     initialValues ? openingBalanceInputFromValue(initialValues.planned_amount) : "",
   );
@@ -153,11 +153,9 @@ export function BudgetItemForm({
       errors.planned_amount = "Batas harus berupa angka lebih dari nol.";
     }
 
-    if (period === "biweekly" && (!isBudgetDate(startDate) || startDate < "2000-01-01" || startDate >= "2100-01-01")) {
-      errors.start_date = "Pilih tanggal mulai yang valid.";
-    }
-    if (period === "biweekly" && endDate && (!isBudgetDate(endDate) || endDate >= "2100-01-01" || endDate < startDate)) {
-      errors.end_date = "Tanggal akhir tidak boleh sebelum tanggal mulai.";
+    if (period === "biweekly" && !range) {
+      errors.start_date = "Pilih periode 14 hari yang valid.";
+      errors.end_date = "Tanggal akhir wajib membentuk periode 14 hari.";
     }
     if (Object.keys(errors).length > 0 || amount === null) {
       return { errors, input: null };
@@ -171,7 +169,7 @@ export function BudgetItemForm({
         planned_amount: amount,
         period,
         start_date: period === "biweekly" ? startDate : undefined,
-        end_date: period === "biweekly" && endDate ? endDate : undefined,
+        cycle_end_date: period === "biweekly" ? endDate : undefined,
         // Preserve historical flags on edit without exposing a dead UI control.
         // New budget items are always non-fixed. No existing records are reset.
         is_fixed: mode === "edit" ? initialValues?.is_fixed ?? false : false,
@@ -268,21 +266,21 @@ export function BudgetItemForm({
       </div>
       {period === "biweekly" && <div className="flex flex-col gap-2">
         <Label htmlFor={startDateId}>Tanggal mulai</Label>
-        <Input id={startDateId} type="date" value={startDate} onChange={(e)=>setStartDate(e.target.value)} min="2000-01-01" max="2099-12-31" className="h-11" aria-invalid={!!fieldErrors.start_date} aria-describedby={fieldErrors.start_date?startDateErrorId:undefined}/>
+        <Input id={startDateId} type="date" value={startDate} onChange={(e)=>setStartDate(e.target.value)} min="2000-01-01" max="2099-12-18" required className="h-11" aria-invalid={!!fieldErrors.start_date} aria-describedby={fieldErrors.start_date?startDateErrorId:undefined}/>
         {fieldErrors.start_date && <p id={startDateErrorId} role="alert" className="text-sm text-expense">{fieldErrors.start_date}</p>}
         <div className="flex flex-col gap-2 pt-2">
-          <Label htmlFor={endDateId}>Tanggal akhir (opsional)</Label>
-          <Input id={endDateId} type="date" value={endDate} onChange={(e)=>setEndDate(e.target.value)} min={startDate||"2000-01-01"} max="2099-12-31" className="h-11" aria-invalid={!!fieldErrors.end_date} aria-describedby={fieldErrors.end_date?endDateErrorId:undefined}/>
-          {endDate && <button type="button" className="self-start text-sm text-secondary underline" onClick={()=>setEndDate("")}>Hapus tanggal akhir</button>}
-          {fieldErrors.end_date ? <p id={endDateErrorId} role="alert" className="text-sm text-expense">{fieldErrors.end_date}</p> : <p className="text-xs text-muted-foreground">Kosongkan jika anggaran ingin terus berjalan.</p>}
+          <Label htmlFor={endDateId}>Tanggal akhir</Label>
+          <Input id={endDateId} type="date" value={endDate} onChange={(e)=>setStartDate(cycleDateRange(e.target.value,"end")?.start??"")} min="2000-01-14" max="2099-12-31" required className="h-11" aria-invalid={!!fieldErrors.end_date} aria-describedby={fieldErrors.end_date?endDateErrorId:undefined}/>
+          {fieldErrors.end_date && <p id={endDateErrorId} role="alert" className="text-sm text-expense">{fieldErrors.end_date}</p>}
+          <p className="text-xs text-muted-foreground">Tanggal mulai dan akhir menyesuaikan otomatis agar durasi selalu 14 hari.</p>
         </div>
-        {firstCycle && <div className="rounded-lg bg-surface-container p-3 text-body-sm text-on-surface-variant">
-          {effectiveFrom && startDate === initialValues?.start_date
-            ? <>Periode awal aturan: {formatBudgetDate(startDate)}. Berlaku mulai {formatBudgetDate(effectiveFrom)}.</>
-            : <>Siklus pertama: {formatBudgetDate(firstCycle.start)} – {formatBudgetDate(isBudgetDate(endDate)&&endDate>=startDate&&endDate<firstCycle.end?endDate:addBudgetDays(firstCycle.end,-1))}.</>}
-          <p>Reset setiap 14 hari pukul 00.00 WIB; sisa tidak dibawa ke siklus selanjutnya.</p>
-          {endDate && isBudgetDate(endDate) && endDate>=startDate && <p>Berakhir pada {formatBudgetDate(endDate)}. Batas siklus terakhir dihitung proporsional jika kurang dari 14 hari.</p>}
-          {mode === "edit" && <p>Perubahan nominal atau tanggal mulai berlaku pada siklus berikutnya. Tanggal akhir dapat diubah langsung selama anggaran belum berakhir.</p>}
+        {range && <div className="rounded-lg bg-surface-container p-3 text-body-sm text-on-surface-variant" aria-live="polite">
+          <p className="text-label-md">Periode pertama · 14 hari</p>
+          <p className="font-semibold text-on-surface">{formatBudgetDate(range.start)} – {formatBudgetDate(range.end)}</p>
+          <p>Anggaran diperbarui otomatis setiap 14 hari.</p>
+          {effectiveFrom && effectiveFrom!==range.start && startDate===initialValues?.start_date && <p>Aturan ini berlaku mulai {formatBudgetDate(effectiveFrom)}.</p>}
+          {mode === "edit" && <p>Perubahan nominal atau tanggal mulai untuk anggaran aktif berlaku pada siklus berikutnya. Riwayat tetap tersimpan.</p>}
+          {initialValues?.legacy_end_date && <p>Jadwal penghentian yang sebelumnya disimpan tetap berlaku: {formatBudgetDate(initialValues.legacy_end_date)}.</p>}
         </div>}
       </div>}
       <div className="flex flex-col gap-2">
