@@ -26,6 +26,7 @@ export interface BudgetItemFormInitialValues {
   is_fixed: boolean;
   period?: "monthly" | "biweekly";
   start_date?: string;
+  end_date?: string | null;
   notes: string | null;
 }
 
@@ -45,7 +46,7 @@ interface BudgetItemFormProps {
 }
 
 type FieldErrors = Partial<
-  Record<"category_id" | "planned_amount" | "start_date" | "period", string>
+  Record<"category_id" | "planned_amount" | "start_date" | "end_date" | "period", string>
 >;
 
 // Same native-select styling used across the app (account/transaction forms).
@@ -87,6 +88,9 @@ export function BudgetItemForm({
   );
   const [period, setPeriod] = useState<"monthly" | "biweekly">(lockedPeriod ?? initialValues?.period ?? "monthly");
   const [startDate, setStartDate] = useState(initialValues?.start_date ?? monthParam + "-01");
+  const [endDate, setEndDate] = useState(initialValues?.end_date ?? "");
+  const endDateId = useId();
+  const endDateErrorId = useId();
   const periodId = useId();
   const startDateId = useId();
   const startDateErrorId = useId();
@@ -152,6 +156,9 @@ export function BudgetItemForm({
     if (period === "biweekly" && (!isBudgetDate(startDate) || startDate < "2000-01-01" || startDate >= "2100-01-01")) {
       errors.start_date = "Pilih tanggal mulai yang valid.";
     }
+    if (period === "biweekly" && endDate && (!isBudgetDate(endDate) || endDate >= "2100-01-01" || endDate < startDate)) {
+      errors.end_date = "Tanggal akhir tidak boleh sebelum tanggal mulai.";
+    }
     if (Object.keys(errors).length > 0 || amount === null) {
       return { errors, input: null };
     }
@@ -164,6 +171,7 @@ export function BudgetItemForm({
         planned_amount: amount,
         period,
         start_date: period === "biweekly" ? startDate : undefined,
+        end_date: period === "biweekly" && endDate ? endDate : undefined,
         // Preserve historical flags on edit without exposing a dead UI control.
         // New budget items are always non-fixed. No existing records are reset.
         is_fixed: mode === "edit" ? initialValues?.is_fixed ?? false : false,
@@ -262,12 +270,19 @@ export function BudgetItemForm({
         <Label htmlFor={startDateId}>Tanggal mulai</Label>
         <Input id={startDateId} type="date" value={startDate} onChange={(e)=>setStartDate(e.target.value)} min="2000-01-01" max="2099-12-31" className="h-11" aria-invalid={!!fieldErrors.start_date} aria-describedby={fieldErrors.start_date?startDateErrorId:undefined}/>
         {fieldErrors.start_date && <p id={startDateErrorId} role="alert" className="text-sm text-expense">{fieldErrors.start_date}</p>}
+        <div className="flex flex-col gap-2 pt-2">
+          <Label htmlFor={endDateId}>Tanggal akhir (opsional)</Label>
+          <Input id={endDateId} type="date" value={endDate} onChange={(e)=>setEndDate(e.target.value)} min={startDate||"2000-01-01"} max="2099-12-31" className="h-11" aria-invalid={!!fieldErrors.end_date} aria-describedby={fieldErrors.end_date?endDateErrorId:undefined}/>
+          {endDate && <button type="button" className="self-start text-sm text-secondary underline" onClick={()=>setEndDate("")}>Hapus tanggal akhir</button>}
+          {fieldErrors.end_date ? <p id={endDateErrorId} role="alert" className="text-sm text-expense">{fieldErrors.end_date}</p> : <p className="text-xs text-muted-foreground">Kosongkan jika anggaran ingin terus berjalan.</p>}
+        </div>
         {firstCycle && <div className="rounded-lg bg-surface-container p-3 text-body-sm text-on-surface-variant">
           {effectiveFrom && startDate === initialValues?.start_date
             ? <>Periode awal aturan: {formatBudgetDate(startDate)}. Berlaku mulai {formatBudgetDate(effectiveFrom)}.</>
-            : <>Siklus pertama: {formatBudgetDate(firstCycle.start)} – {formatBudgetDate(addBudgetDays(firstCycle.end,-1))}.</>}
+            : <>Siklus pertama: {formatBudgetDate(firstCycle.start)} – {formatBudgetDate(isBudgetDate(endDate)&&endDate>=startDate&&endDate<firstCycle.end?endDate:addBudgetDays(firstCycle.end,-1))}.</>}
           <p>Reset setiap 14 hari pukul 00.00 WIB; sisa tidak dibawa ke siklus selanjutnya.</p>
-          {mode === "edit" && <p>Perubahan aturan yang sudah berjalan berlaku pada siklus berikutnya. Tanggal mulai baru tidak boleh memotong siklus aktif.</p>}
+          {endDate && isBudgetDate(endDate) && endDate>=startDate && <p>Berakhir pada {formatBudgetDate(endDate)}. Batas siklus terakhir dihitung proporsional jika kurang dari 14 hari.</p>}
+          {mode === "edit" && <p>Perubahan nominal atau tanggal mulai berlaku pada siklus berikutnya. Tanggal akhir dapat diubah langsung selama anggaran belum berakhir.</p>}
         </div>}
       </div>}
       <div className="flex flex-col gap-2">
