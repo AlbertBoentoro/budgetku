@@ -192,7 +192,7 @@ export function BudgetItemRow({ item, monthParam, onError }: BudgetItemRowProps)
 /** One card per category, matching the existing monthly card layout. */
 export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:CycleRuleView[];monthParam:string;today:string;onError:(message:string)=>void}) {
   const cycles=groups.flatMap(g=>g.cycles.map(c=>({...c,rule:g.rule}))).sort((a,b)=>a.window.start.localeCompare(b.window.start));
-  const editable=groups.find(g=>!g.rule.effective_until)?.rule;
+  const editable=groups.find(g=>!g.rule.effective_until&&(!g.rule.end_date||g.rule.end_date>=today))?.rule;
   const defaultCycle=cycles.find(c=>c.window.start<=today&&today<c.window.end)??(cycles.find(c=>c.window.start>today)??cycles[cycles.length-1]);
   const [selected,setSelected]=useState(defaultCycle?.window.start??"");
   const [showHistory,setShowHistory]=useState(false);
@@ -221,6 +221,7 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
     {cycles.length>0?<select aria-label={`Siklus ${label}`} value={cycle?.window.start??""} onChange={e=>setSelected(e.target.value)} className="h-10 w-full rounded-md border border-input bg-transparent px-2 text-sm text-foreground">
       {cycles.map(c=><option key={c.window.start} value={c.window.start}>{formatBudgetDate(c.window.start)} – {formatBudgetDate(addBudgetDays(c.window.end,-1))}{c.window.start<=today&&today<c.window.end?" · Aktif":""}</option>)}
     </select>:<p className="text-label-md text-on-surface-variant">Mulai {formatBudgetDate(rule.effective_from)}</p>}
+    {rule.end_date&&<p className="text-label-xs text-on-surface-variant">{rule.end_date<today?"Berakhir":"Tanggal akhir"}: {formatBudgetDate(rule.end_date)}</p>}
     <div className="flex items-center justify-between gap-3 text-label-md text-on-surface-variant"><span>Batas <AmountText value={usage.planned} size="none" className="text-label-md"/></span><span>Sisa <AmountText value={usage.remaining} size="none" tone={usage.isOverBudget?"expense":"default"} className="text-label-md"/></span></div>
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-low" role="progressbar" aria-valuenow={Math.round(usage.barPercent)} aria-valuemin={0} aria-valuemax={100} aria-label={`${label} pemakaian`}><div className={`h-full rounded-full ${color}`} style={{width:`${usage.barPercent}%`}}/></div>
     <div className="flex items-center justify-between gap-2 text-body-sm"><span className="text-on-surface-variant">{Math.round(usage.ratio*100)}% terpakai</span><span className={`flex items-center gap-1 font-semibold ${statusColor}`}><Icon name={status==="over"?"error":status==="normal"?"check_circle":"warning"} size={16}/>{statusLabel}</span></div>
