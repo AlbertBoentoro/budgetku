@@ -20,7 +20,13 @@ self.addEventListener("notificationclick", (event) => {
     typeof path === "string" && path.startsWith("/") && !path.startsWith("//")
       ? path
       : "/transactions";
-  const target = new URL(safePath, self.location.origin);
+  let target = new URL("/transactions", self.location.origin);
+  try {
+    const candidate = new URL(safePath, self.location.origin);
+    if (candidate.origin === self.location.origin) target = candidate;
+  } catch {
+    // Keep the same-origin fallback for malformed payloads.
+  }
 
   event.waitUntil(
     self.clients

@@ -64,6 +64,12 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Authenticated responses contain private financial data. Never let shared
+  // caches persist them; keep public assets and unauthenticated pages unchanged.
+  if (user && !isPublicRequest) {
+    supabaseResponse.headers.set("Cache-Control", "private, no-store");
+  }
+
   // IMPORTANT: You *must* return the supabaseResponse object as it is.
   // If you're creating a new response object with NextResponse.next() make sure to:
   // 1. Pass the request in it, like so:

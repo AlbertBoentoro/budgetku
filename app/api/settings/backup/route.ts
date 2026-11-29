@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { isSameOriginWrite } from "@/lib/security/request-guard";
 import { buildUserBackup } from "@/lib/settings/backup";
 import { fetchVerifiedBackup, storeVerifiedBackup } from "@/lib/settings/backup-storage";
 
@@ -14,7 +15,8 @@ function textResponse(message: string, status: number) {
   });
 }
 
-export async function POST() {
+export async function POST(request: Request) {
+  if (!isSameOriginWrite(request)) return textResponse("Asal permintaan tidak valid.", 403);
   const supabase = await createClient();
   const {
     data: { user },
