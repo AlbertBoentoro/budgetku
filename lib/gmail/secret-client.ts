@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { hasRequiredAssurance } from "@/lib/security/assurance";
 import type { createClient } from "@/lib/supabase/server";
 
 type UserClient = Awaited<ReturnType<typeof createClient>>;
@@ -25,5 +26,6 @@ export async function getGmailSecretClient(
   if (connectionError || !connection) {
     throw new Error("Gmail connection access denied.");
   }
+  if (!(await hasRequiredAssurance(supabase,user.id))) throw new Error("Gmail assurance required.");
   return createAdminClient();
 }

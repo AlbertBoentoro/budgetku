@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { replicateConfiguredBackup } from "./offsite-backup";
 import { commitVerifiedSnapshot, sha256 } from "./backup-storage-core.mjs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -42,6 +43,7 @@ export async function storeVerifiedBackup(
     text,
     (value: string) => inspectBackupJson(value, userId),
   );
+  await replicateConfiguredBackup(text, userId, snapshot);
   return { snapshot, sha256: verified.sha256 };
 }
 

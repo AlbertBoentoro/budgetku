@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { hasRequiredAssurance } from "@/lib/security/assurance";
 import { consumeSecurityRequest } from "@/lib/security/rate-limit";
 import { isSameOriginWrite } from "@/lib/security/request-guard";
 import { buildUserBackup } from "@/lib/settings/backup";
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
 
   if (!user) return textResponse("Sesi berakhir. Masuk kembali.", 401);
 
+  if (!(await hasRequiredAssurance(supabase,user.id))) return textResponse("Verifikasi authenticator diperlukan.",403);
   const limit = await consumeSecurityRequest(user.id, "manual_backup");
   if (limit === "limited") return new Response("Terlalu banyak permintaan cadangan. Coba lagi nanti.", {
     status: 429, headers: { "Cache-Control": "private, no-store", "Retry-After": "300" },

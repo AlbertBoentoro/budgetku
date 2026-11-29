@@ -856,6 +856,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      security_metrics_v1: { Args: Record<string, never>; Returns: Json }
+      security_prune_metrics_v1: { Args: Record<string, never>; Returns: undefined }
       security_consume_request_v1: {
         Args: { p_user_id: string; p_action: string }
         Returns: boolean
