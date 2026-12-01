@@ -77,6 +77,21 @@ export function inspectBackupJson(
     }
   }
 
+  // Income-date rules use a composite key rather than an ID. Old backups
+  // without the collection remain valid.
+  const incomeRules=parsed.data.budgetIncomeRules;
+  if(incomeRules!==undefined){
+    if(!Array.isArray(incomeRules))throw new Error("Aturan tanggal gajian tidak valid.");
+    const months=new Set<string>();
+    for(const row of incomeRules){
+      if(!isRecord(row)||typeof row.user_id!=="string"||typeof row.effective_month!=="string"||!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(row.effective_month)||typeof row.income_day!=="number"||!Number.isInteger(row.income_day)||row.income_day<1||row.income_day>31||months.has(row.effective_month)){
+        throw new Error("Aturan tanggal gajian tidak valid atau ganda.");
+      }
+      if(expectedUserId&&row.user_id!==expectedUserId)throw new Error("Aturan tanggal gajian berisi catatan milik pengguna lain.");
+      months.add(row.effective_month);
+    }
+  }
+
   // Preferences are allowed to be null when a settings row doesn't exist.
   const settings = parsed.data.preferences;
   if (settings !== null && settings !== undefined && !isRecord(settings)) {

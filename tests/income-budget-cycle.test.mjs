@@ -60,3 +60,16 @@ test("later changes preserve already-started boundary and contiguous periods",()
  assert.equal(budgetPeriodForMonth("2026-12",changed).start,"2026-12-06");
  assert.equal(budgetPeriodForMonth("2026-12",changed).endISO,budgetPeriodForMonth("2027-01",changed).startISO);
 });
+
+import { budgetCyclesInMonth, cycleOverlappingDays } from "../lib/budget-cycle.ts";
+test("payday never resets or truncates any 14-day cycle",()=>{
+ const window=incomeBudgetWindow("2026-12",6);
+ const cycles=budgetCyclesInMonth("2026-12-01","2026-12-01",null,"2026-12",null,window);
+ assert.deepEqual(cycles.map(c=>[c.start,c.end]),[["2026-12-01","2026-12-15"],["2026-12-15","2026-12-29"],["2026-12-29","2027-01-12"]]);
+ assert.equal(cycles.reduce((sum,c)=>sum+cycleOverlappingDays(c,"2026-12",window),0),31);
+});
+test("a legacy account uses identical calendar UTC boundaries",()=>{
+ const w=budgetPeriodForMonth("2026-12",[]);
+ assert.equal(w.startISO,"2026-12-01T00:00:00.000Z");
+ assert.equal(w.endISO,"2027-01-01T00:00:00.000Z");
+});

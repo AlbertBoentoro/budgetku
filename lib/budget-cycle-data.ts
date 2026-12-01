@@ -26,7 +26,12 @@ export async function fetchCycleRules(supabase:Client,userId:string):Promise<Bud
 }
 
 export async function loadCycleMonth(supabase:Client,userId:string,month:string,period?:BudgetCycleWindow):Promise<CycleMonthData> {
-  const bounds=period??cycleMonthBounds(month);
+  const calendar=cycleMonthBounds(month);
+  // Users without an income-date override retain the original 14-day calendar
+  // view and WIB aggregation. A custom period only changes summary selection;
+  // never the individual cycle anchor, duration, amount or transaction range.
+  const custom=period&&(period.start!==calendar.start||period.end!==calendar.end||period.startISO!==calendar.start+"T00:00:00.000Z"||period.endISO!==calendar.end+"T00:00:00.000Z")?period:undefined;
+  const bounds=custom??calendar;
   const rules=await fetchCycleRules(supabase,userId);
   const selected=rules.map(rule=>({rule,windows:budgetCyclesInMonth(rule.anchor_date,rule.effective_from,rule.effective_until,month,rule.end_date,bounds)}));
   const relevant=selected.filter(x=>x.windows.length>0);
@@ -52,8 +57,8 @@ export async function loadCycleMonth(supabase:Client,userId:string,month:string,
     const rows=byCategory.get(t.category_id)??[];
     rows.push(t); byCategory.set(t.category_id,rows);
   }
-  const monthStart=Date.parse(period?.startISO??jakartaMidnightISO(bounds.start));
-  const monthEnd=Date.parse(period?.endISO??jakartaMidnightISO(bounds.end));
+  const monthStart=Date.parse(custom?.startISO??jakartaMidnightISO(bounds.start));
+  const monthEnd=Date.parse(custom?.endISO??jakartaMidnightISO(bounds.end));
   const monthly=new Map<string,{categoryId:string;categoryName:string;allocated:number;spent:number}>();
   const groups:CycleRuleView[]=relevant.map(({rule,windows})=>{
     const categoryName=names.get(rule.category_id)??"Kategori";
