@@ -77,3 +77,40 @@ export function cycleOverlappingDays(cycle: BudgetCycleWindow, month: string): n
 export function formatBudgetDate(date: string): string {
   return new Intl.DateTimeFormat("id-ID", {day:"numeric", month:"short", year:"numeric", timeZone:"UTC"}).format(new Date(date+"T00:00:00Z"));
 }
+
+/** A monthly income date is a calendar day, not a fixed 30-day interval. */
+export function isIncomeDay(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 31;
+}
+
+/** Clamp independently in each month (e.g. Jan 31 -> Feb 28 -> Mar 31). */
+export function incomeDateInMonth(month: string, incomeDay: number): string {
+  if (!isIncomeDay(incomeDay)) throw new RangeError("Invalid income day");
+  const bounds = cycleMonthBounds(month);
+  const last = Number(addBudgetDays(bounds.end, -1).slice(8, 10));
+  return month + "-" + String(Math.min(incomeDay, last)).padStart(2, "0");
+}
+
+/** Month key denotes the month in which a period begins; end is exclusive. */
+export function incomeBudgetWindow(month: string, incomeDay: number): BudgetCycleWindow {
+  const start = incomeDateInMonth(month, incomeDay);
+  const nextMonth = cycleMonthBounds(month).end.slice(0, 7);
+  const end = incomeDateInMonth(nextMonth, incomeDay);
+  return { start, end, startISO: jakartaMidnightISO(start), endISO: jakartaMidnightISO(end) };
+}
+
+/** Find the active period by WIB date, not by server-local calendar month. */
+export function incomeBudgetMonthAt(now: Date, incomeDay: number): string {
+  const today = jakartaBudgetDate(now);
+  const month = today.slice(0, 7);
+  return today >= incomeDateInMonth(month, incomeDay)
+    ? month
+    : addBudgetDays(month + "-01", -1).slice(0, 7);
+}
+
+/** Count local calendar days through the last inclusive date; zero after end. */
+export function incomeBudgetRemainingDays(window: BudgetCycleWindow, now: Date = new Date()): number {
+  const today = jakartaBudgetDate(now);
+  const start = today > window.start ? today : window.start;
+  return Math.max(0, budgetDaysBetween(start, window.end));
+}
