@@ -67,9 +67,9 @@ try{
  await day6.click();
  assert.equal(await day6.getAttribute("aria-pressed"),"true");
  assert.equal(await day1.getAttribute("aria-pressed"),"false");
- page.once("dialog",dialog=>dialog.accept());
+ assert.equal(await page.getByText(/Periode transisi/i).count(),0);
  await page.getByRole("button",{name:"Simpan pengaturan",exact:true}).click();
- await page.getByText("Periode transisi:",{exact:false}).waitFor({state:"hidden",timeout:30000});
+ await page.getByText("Anggaran berikutnya:",{exact:false}).waitFor({state:"hidden",timeout:30000});
  await page.waitForFunction(()=>document.querySelector('#income-day button[data-day="6"]')?.getAttribute("aria-pressed")==="true"&&!document.querySelector('#income-day button[data-day="6"]')?.disabled);
  await page.reload({waitUntil:"domcontentloaded"});
  await day6.waitFor({timeout:30000});

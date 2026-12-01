@@ -2,7 +2,7 @@
 import {useState,useTransition} from "react";
 import {Button} from "@/components/ui/button";
 import {saveIncomeDay} from "@/app/(app)/settings/income-date/actions";
-import {activeBudgetPeriodMonth,budgetPeriodForMonth,budgetPeriodLabel,formatBudgetDate,nextIncomeRule,withIncomeRule,addBudgetDays,type IncomeRule} from "@/lib/budget-cycle";
+import {activeBudgetPeriodMonth,budgetPeriodForMonth,budgetPeriodLabel,formatBudgetDate,nextIncomeRule,withIncomeRule,type IncomeRule} from "@/lib/budget-cycle";
 
 export function IncomeDateForm({rules,nowISO}:{rules:IncomeRule[];nowISO:string}){
  const now=new Date(nowISO);
@@ -16,14 +16,11 @@ export function IncomeDateForm({rules,nowISO}:{rules:IncomeRule[];nowISO:string}
  const next=nextIncomeRule(day,now,saved);
  const proposed=withIncomeRule(saved,next);
  const firstMonth=next.effective_month.slice(0,7);
- const precedingMonth=addBudgetDays(next.effective_month,-1).slice(0,7);
  const changed=day!==(saved.at(-1)?.income_day??1);
  const first=budgetPeriodForMonth(firstMonth,proposed);
- const preceding=budgetPeriodForMonth(precedingMonth,proposed);
  const pendingRule=saved.find(r=>budgetPeriodForMonth(r.effective_month.slice(0,7),saved).startISO>nowISO);
  function save(){
   if(!changed||pending)return;
-  if(!window.confirm("Simpan tanggal gajian? Periode transisi: "+budgetPeriodLabel(preceding)+". Periode berikutnya: "+budgetPeriodLabel(first)+". Transaksi dan saldo tidak berubah."))return;
   startTransition(async()=>{
    const result=await saveIncomeDay(day,next.effective_month);
    setMessage(result);
@@ -43,11 +40,7 @@ export function IncomeDateForm({rules,nowISO}:{rules:IncomeRule[];nowISO:string}
    </div>
    <p className="text-center text-body-sm text-on-surface-variant">Setiap tanggal {day}</p>
    <p className="text-body-sm text-on-surface-variant">Hanya anggaran bulanan yang mengikuti tanggal gajian. Anggaran 14 hari tetap mengikuti siklusnya sendiri. Tanggal 29–31 menyesuaikan hari terakhir bulan.</p>
-   {changed&&<div className="rounded-lg bg-surface-container p-3 flex flex-col gap-2 text-body-sm">
-    <p>Periode transisi: <strong>{budgetPeriodLabel(preceding)}</strong></p>
-    <p>Periode baru: <strong>{budgetPeriodLabel(first)}</strong></p>
-    <p>Riwayat sebelum periode transisi tidak berubah.</p>
-   </div>}
+   {changed&&<p className="text-body-sm text-on-surface-variant">Anggaran berikutnya: <strong>{budgetPeriodLabel(first)}</strong></p>}
    {message&&<p role={message.ok?"status":"alert"} className={message.ok?"text-primary text-body-sm":"text-expense text-body-sm"}>{message.message}</p>}
    <Button type="submit" disabled={!changed||pending} className="h-11 w-full disabled:bg-surface-container-high disabled:text-on-surface-variant disabled:opacity-100">{pending?"Menyimpan...":"Simpan pengaturan"}</Button>
   </form>

@@ -42,23 +42,34 @@ test("reject invalid month and payday values", () => {
 });
 
 import { budgetPeriodForMonth, activeBudgetPeriodMonth, nextIncomeRule, withIncomeRule } from "../lib/budget-cycle.ts";
-test("first setup extends previous period without changing older history",()=>{
- const now=new Date("2026-12-01T12:00:00Z"), rule=nextIncomeRule(6,now,[]);
- assert.deepEqual(rule,{effective_month:"2026-12-01",income_day:6});
+test("first setup keeps November closed and ends December on next payday",()=>{
+ const now=new Date("2026-12-01T12:00:00Z"),rule=nextIncomeRule(24,now,[]);
+ assert.deepEqual(rule,{effective_month:"2027-01-01",income_day:24,month_offset:-1});
  const rules=[rule];
- assert.equal(activeBudgetPeriodMonth(now,rules),"2026-11");
- assert.equal(budgetPeriodForMonth("2026-11",rules).start,"2026-11-01");
- assert.equal(budgetPeriodForMonth("2026-11",rules).end,"2026-12-06");
- assert.equal(budgetPeriodForMonth("2026-10",rules).endISO,budgetPeriodForMonth("2026-11",rules).startISO);
- assert.equal(budgetPeriodForMonth("2026-11",rules).endISO,budgetPeriodForMonth("2026-12",rules).startISO);
+ assert.equal(activeBudgetPeriodMonth(now,rules),"2026-12");
+ assert.deepEqual([budgetPeriodForMonth("2026-11",rules).start,budgetPeriodForMonth("2026-11",rules).end],["2026-11-01","2026-12-01"]);
+ assert.deepEqual([budgetPeriodForMonth("2026-12",rules).start,budgetPeriodForMonth("2026-12",rules).end],["2026-12-01","2026-12-24"]);
+ assert.deepEqual([budgetPeriodForMonth("2027-01",rules).start,budgetPeriodForMonth("2027-01",rules).end],["2026-12-24","2027-01-24"]);
+ assert.equal(budgetPeriodForMonth("2026-12",rules).endISO,budgetPeriodForMonth("2027-01",rules).startISO);
+ assert.equal(activeBudgetPeriodMonth(new Date("2026-12-23T17:00:00Z"),rules),"2027-01");
 });
-test("later changes preserve already-started boundary and contiguous periods",()=>{
- const rules=[{effective_month:"2026-12-01",income_day:6}];
+test("later changes preserve started boundary and contiguous periods",()=>{
+ const rules=[{effective_month:"2027-01-01",income_day:6,month_offset:-1}];
  const next=nextIncomeRule(20,new Date("2026-12-10T00:00:00Z"),rules);
- assert.equal(next.effective_month,"2027-01-01");
+ assert.deepEqual(next,{effective_month:"2027-02-01",income_day:20,month_offset:-1});
  const changed=withIncomeRule(rules,next);
- assert.equal(budgetPeriodForMonth("2026-12",changed).start,"2026-12-06");
- assert.equal(budgetPeriodForMonth("2026-12",changed).endISO,budgetPeriodForMonth("2027-01",changed).startISO);
+ assert.equal(budgetPeriodForMonth("2027-01",changed).start,"2026-12-06");
+ assert.equal(budgetPeriodForMonth("2027-01",changed).endISO,budgetPeriodForMonth("2027-02",changed).startISO);
+});
+test("first setup after payday applies at next month's payday without reopening November",()=>{
+ const rule=nextIncomeRule(6,new Date("2026-12-10T00:00:00Z"),[]);
+ assert.deepEqual(rule,{effective_month:"2027-01-01",income_day:6,month_offset:0});
+ assert.equal(budgetPeriodForMonth("2026-11",[rule]).end,"2026-12-01");
+ assert.equal(budgetPeriodForMonth("2026-12",[rule]).end,"2027-01-06");
+});
+test("existing staging rules without offset retain their original history",()=>{
+ const rules=[{effective_month:"2026-12-01",income_day:6}];
+ assert.equal(budgetPeriodForMonth("2026-11",rules).end,"2026-12-06");
 });
 
 import { budgetCyclesInMonth, cycleOverlappingDays } from "../lib/budget-cycle.ts";

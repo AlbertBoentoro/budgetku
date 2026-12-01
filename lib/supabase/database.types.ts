@@ -15,9 +15,9 @@ export type Database = {
   public: {
     Tables: {
       budget_income_rules: {
-        Row: { user_id: string; effective_month: string; income_day: number }
-        Insert: { user_id: string; effective_month: string; income_day: number }
-        Update: { user_id?: string; effective_month?: string; income_day?: number }
+        Row: { user_id: string; effective_month: string; income_day: number; month_offset: number }
+        Insert: { user_id: string; effective_month: string; income_day: number; month_offset?: number }
+        Update: { user_id?: string; effective_month?: string; income_day?: number; month_offset?: number }
         Relationships: []
       }
       user_settings: {

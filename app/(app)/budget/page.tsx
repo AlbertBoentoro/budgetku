@@ -158,8 +158,8 @@ async function BudgetContent({
 
   return (
     <div className="flex flex-col gap-6">
-      <BudgetMonthSwitcher monthParam={monthParam} />
-      <p className="-mt-4 text-center text-body-sm text-on-surface-variant">{budgetPeriodLabel(window)}</p>
+      <BudgetMonthSwitcher monthParam={monthParam} periodLabel={period.rules.length?budgetPeriodLabel(window):undefined} />
+      {!period.rules.length&&<p className="-mt-4 text-center text-body-sm text-on-surface-variant">{budgetPeriodLabel(window)}</p>}
 
       <div className="flex flex-col gap-2">
         <BudgetSummary totals={totals} incomplete={spendingIncomplete || cycleIncomplete} />

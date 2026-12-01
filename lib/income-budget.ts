@@ -3,7 +3,7 @@ import { activeBudgetPeriodMonth, budgetPeriodForMonth, type IncomeRule } from "
 import { isMonthParam } from "@/lib/budgets";
 type Client=Awaited<ReturnType<typeof createClient>>;
 export async function fetchIncomeRules(supabase:Client,userId:string):Promise<IncomeRule[]> {
-  const {data,error}=await supabase.from("budget_income_rules").select("effective_month,income_day").eq("user_id",userId).order("effective_month");
+  const {data,error}=await supabase.from("budget_income_rules").select("effective_month,income_day,month_offset").eq("user_id",userId).order("effective_month");
   if(error) throw new Error("Income period settings unavailable");
   return data??[];
 }

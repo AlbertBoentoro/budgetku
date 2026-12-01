@@ -84,7 +84,7 @@ export function inspectBackupJson(
     if(!Array.isArray(incomeRules))throw new Error("Aturan tanggal gajian tidak valid.");
     const months=new Set<string>();
     for(const row of incomeRules){
-      if(!isRecord(row)||typeof row.user_id!=="string"||typeof row.effective_month!=="string"||!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(row.effective_month)||typeof row.income_day!=="number"||!Number.isInteger(row.income_day)||row.income_day<1||row.income_day>31||months.has(row.effective_month)){
+      if(!isRecord(row)||typeof row.user_id!=="string"||typeof row.effective_month!=="string"||!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(row.effective_month)||typeof row.income_day!=="number"||!Number.isInteger(row.income_day)||row.income_day<1||row.income_day>31||(row.month_offset!==undefined&&row.month_offset!==0&&row.month_offset!==-1)||months.has(row.effective_month)){
         throw new Error("Aturan tanggal gajian tidak valid atau ganda.");
       }
       if(expectedUserId&&row.user_id!==expectedUserId)throw new Error("Aturan tanggal gajian berisi catatan milik pengguna lain.");
