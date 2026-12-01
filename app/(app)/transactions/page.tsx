@@ -3,6 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
+import { loadIncomeBudgetPeriod } from "@/lib/income-budget";
+import { budgetPeriodLabel } from "@/lib/budget-cycle";
 import { readGmailPreview } from "@/lib/gmail/preview";
 import {
   GmailPendingQueue,
@@ -139,7 +141,10 @@ async function TransactionsContent({
   // none is set. `?month=all` lists every month.
   const currentMonth = currentMonthParam();
   const listMonth = resolveListMonth(resolvedSearchParams, filters, currentMonth);
-  const monthLabel = listMonth ? formatMonthLabel(listMonth) : null;
+  const budgetMode=resolvedSearchParams.budgetPeriod==="1"&&Boolean(listMonth)&&filters.type==="expense"&&Boolean(filters.category);
+  const budgetPeriod=budgetMode?await loadIncomeBudgetPeriod(supabase,user.id,{month:listMonth!}).catch(()=>null):null;
+  if(budgetMode&&!budgetPeriod)return <TransactionsError message="Periode anggaran gagal dimuat."/>;
+  const monthLabel = budgetPeriod?budgetPeriodLabel(budgetPeriod.window):listMonth ? formatMonthLabel(listMonth) : null;
   // The month param to keep in links: an explicit month, "all", or none for
   // the default current month.
   const monthParam = listMonth ? filters.month : ALL_MONTHS_PARAM;
@@ -151,6 +156,7 @@ async function TransactionsContent({
     supabase,
     user.id,
     listMonth ? { ...otherFilters, month: listMonth } : otherFilters,
+    budgetPeriod?.window,
   );
 
   if (error) {
@@ -355,6 +361,7 @@ async function TransactionsContent({
       supabase,
       user.id,
       summaryMonth,
+      budgetPeriod?.window,
     );
     monthIncome = summary.income;
     monthExpense = summary.expense;
@@ -385,6 +392,7 @@ async function TransactionsContent({
         />
       ) : null}
 
+      {budgetPeriod&&<div className="flex items-center justify-between gap-2 rounded-xl border border-outline-variant p-3 text-body-sm"><span>Periode anggaran: {budgetPeriodLabel(budgetPeriod.window)}</span><Link href={`/budget?month=${budgetPeriod.month}`} className="text-primary underline">Kembali ke Anggaran</Link></div>}
       <TransactionFilters
         accounts={accounts}
         categories={filterCategories}
@@ -399,7 +407,7 @@ async function TransactionsContent({
       <LedgerSummaryPill
         income={monthIncome}
         expense={monthExpense}
-        monthLabel={formatMonthLabel(summaryMonth)}
+        monthLabel={budgetPeriod?budgetPeriodLabel(budgetPeriod.window):formatMonthLabel(summaryMonth)}
         incomplete={monthIncomplete}
       />
 

@@ -154,7 +154,7 @@ async function SettingsContent() {
           </p>
         ) : (
           <PreferencesForm
-            dailyReminderEnabled={settings?.daily_reminder_enabled ?? false}
+            dailyReminderEnabled={settings?.daily_reminder_enabled ?? true}
             stagingPreferenceTest={process.env.VERCEL_ENV === "preview" && isStagingEmailLoginAllowed()}
             reminderConfigured={Boolean(
                 process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY &&
@@ -165,6 +165,11 @@ async function SettingsContent() {
             )}
           />
         )}
+      </section>
+
+      <section aria-label="Periode anggaran" className="flex flex-col gap-3">
+        <h2 className="px-1 text-label-md font-semibold text-on-surface-variant">Anggaran</h2>
+        <ul className="rounded-xl border border-outline-variant bg-surface-container-lowest"><SettingsLinkRow href="/settings/income-date" glyph="calendar_month" title="Tanggal Gajian" description="Atur awal dan akhir anggaran bulanan."/></ul>
       </section>
 
       <section aria-labelledby="settings-notifications" className="flex flex-col gap-3">

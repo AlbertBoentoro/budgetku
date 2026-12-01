@@ -40,3 +40,23 @@ test("reject invalid month and payday values", () => {
   assert.throws(() => incomeBudgetWindow("2026-13",6));
   assert.throws(() => incomeBudgetWindow("2026-12",0));
 });
+
+import { budgetPeriodForMonth, activeBudgetPeriodMonth, nextIncomeRule, withIncomeRule } from "../lib/budget-cycle.ts";
+test("first setup extends previous period without changing older history",()=>{
+ const now=new Date("2026-12-01T12:00:00Z"), rule=nextIncomeRule(6,now,[]);
+ assert.deepEqual(rule,{effective_month:"2026-12-01",income_day:6});
+ const rules=[rule];
+ assert.equal(activeBudgetPeriodMonth(now,rules),"2026-11");
+ assert.equal(budgetPeriodForMonth("2026-11",rules).start,"2026-11-01");
+ assert.equal(budgetPeriodForMonth("2026-11",rules).end,"2026-12-06");
+ assert.equal(budgetPeriodForMonth("2026-10",rules).endISO,budgetPeriodForMonth("2026-11",rules).startISO);
+ assert.equal(budgetPeriodForMonth("2026-11",rules).endISO,budgetPeriodForMonth("2026-12",rules).startISO);
+});
+test("later changes preserve already-started boundary and contiguous periods",()=>{
+ const rules=[{effective_month:"2026-12-01",income_day:6}];
+ const next=nextIncomeRule(20,new Date("2026-12-10T00:00:00Z"),rules);
+ assert.equal(next.effective_month,"2027-01-01");
+ const changed=withIncomeRule(rules,next);
+ assert.equal(budgetPeriodForMonth("2026-12",changed).start,"2026-12-06");
+ assert.equal(budgetPeriodForMonth("2026-12",changed).endISO,budgetPeriodForMonth("2027-01",changed).startISO);
+});

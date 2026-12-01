@@ -3,6 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
+import { loadIncomeBudgetPeriod } from "@/lib/income-budget";
+import { budgetPeriodLabel } from "@/lib/budget-cycle";
 import { loadCycleMonth } from "@/lib/budget-cycle-data";
 import {
   computeCategorySpending,
@@ -169,8 +171,12 @@ async function ReportsContent({
   // --- (d) Budget vs actual for the selected month (if a budget exists). ---
   let budgetRows: BudgetVsActualRow[] = [];
   let budgetExists = false;
+  let budgetPeriodLabelText=monthLabel;
+  const period=await loadIncomeBudgetPeriod(supabase,user.id,{month:monthParam}).catch(()=>null);
   let budgetIncomplete = false;
   try {
+    if(!period) throw new Error("Budget period unavailable");
+    budgetPeriodLabelText=budgetPeriodLabel(period.window);
     const budget = await fetchBudgetForMonth(
       supabase,
       user.id,
@@ -205,6 +211,7 @@ async function ReportsContent({
         user.id,
         monthParam,
         categoryIds,
+        period.window,
       );
 
       const views: BudgetItemView[] = uniqueItems.map((item) => {
@@ -231,7 +238,8 @@ async function ReportsContent({
   }
 
   try {
-    const cycleData=await loadCycleMonth(supabase,user.id,monthParam);
+    if(!period) throw new Error("Budget period unavailable");
+    const cycleData=await loadCycleMonth(supabase,user.id,monthParam,period.window);
     if(cycleData.monthlyRows.length) budgetExists=true;
     for(const row of cycleData.monthlyRows) {
       const usage=computeItemUsage(row.planned,row.spent);
@@ -291,7 +299,7 @@ async function ReportsContent({
           the wrapper only when rows are shown. */}
       <ReportSection
         title="Anggaran vs realisasi"
-        caption={monthLabel}
+        caption={budgetPeriodLabelText}
         bare={!budgetIncomplete && budgetExists && budgetRows.length > 0}
       >
         {budgetIncomplete ? (

@@ -27,7 +27,10 @@ test("budget row opens transaction history while preserving the edit action", ()
   assert.match(source, /budgetCategoryHistoryHref\(item\.category_id, monthParam\)/);
   assert.match(source, /href=\{historyHref\}/);
   assert.match(source, /Lihat riwayat transaksi/);
-  assert.doesNotMatch(source, />\s*Riwayat transaksi\s*</); // no duplicate history menu item
+  // The 14-day row intentionally has an inline history heading; only the monthly row must lack a duplicate history menu item.
+  const monthlyRow = source.split("export function CycleBudgetItemRow")[0];
+  assert.doesNotMatch(monthlyRow, />\s*Riwayat transaksi\s*</);
+  assert.match(source, /<h3[^>]*>Riwayat transaksi<\/h3>/);
   assert.match(source, /\/budget\/items\/\$\{item\.id\}\/edit\?month=\$\{monthParam\}/);
   assert.match(source, /deleteBudgetItem\(item\.id\)/);
 });

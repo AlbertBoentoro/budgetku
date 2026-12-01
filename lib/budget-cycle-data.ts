@@ -25,10 +25,10 @@ export async function fetchCycleRules(supabase:Client,userId:string):Promise<Bud
   return fetchAllPages((from,to)=>supabase.from("budget_14day_rules").select("*").eq("user_id",userId).order("id").range(from,to));
 }
 
-export async function loadCycleMonth(supabase:Client,userId:string,month:string):Promise<CycleMonthData> {
-  const bounds=cycleMonthBounds(month);
+export async function loadCycleMonth(supabase:Client,userId:string,month:string,period?:BudgetCycleWindow):Promise<CycleMonthData> {
+  const bounds=period??cycleMonthBounds(month);
   const rules=await fetchCycleRules(supabase,userId);
-  const selected=rules.map(rule=>({rule,windows:budgetCyclesInMonth(rule.anchor_date,rule.effective_from,rule.effective_until,month,rule.end_date)}));
+  const selected=rules.map(rule=>({rule,windows:budgetCyclesInMonth(rule.anchor_date,rule.effective_from,rule.effective_until,month,rule.end_date,bounds)}));
   const relevant=selected.filter(x=>x.windows.length>0);
   const upcoming=selected.filter(x=>x.windows.length===0 && !x.rule.effective_until && x.rule.effective_from>=bounds.end);
   const ids=[...new Set([...relevant,...upcoming].map(x=>x.rule.category_id))];
@@ -52,8 +52,8 @@ export async function loadCycleMonth(supabase:Client,userId:string,month:string)
     const rows=byCategory.get(t.category_id)??[];
     rows.push(t); byCategory.set(t.category_id,rows);
   }
-  const monthStart=Date.parse(jakartaMidnightISO(bounds.start));
-  const monthEnd=Date.parse(jakartaMidnightISO(bounds.end));
+  const monthStart=Date.parse(period?.startISO??jakartaMidnightISO(bounds.start));
+  const monthEnd=Date.parse(period?.endISO??jakartaMidnightISO(bounds.end));
   const monthly=new Map<string,{categoryId:string;categoryName:string;allocated:number;spent:number}>();
   const groups:CycleRuleView[]=relevant.map(({rule,windows})=>{
     const categoryName=names.get(rule.category_id)??"Kategori";
@@ -69,7 +69,7 @@ export async function loadCycleMonth(supabase:Client,userId:string,month:string)
         const time=Date.parse(t.transaction_at);
         if(time>=monthStart&&time<monthEnd) summary.spent=addIdrAmounts(summary.spent,Number(t.amount));
       }
-      summary.allocated+=Number(rule.planned_amount)*cycleOverlappingDays(window,month)/14;
+      summary.allocated+=Number(rule.planned_amount)*cycleOverlappingDays(window,month,bounds)/14;
       const limit=Math.round(Number(rule.planned_amount)*budgetDaysBetween(window.start,window.end)/14*100)/100;
       return {window,usage:computeItemUsage(limit,spent),transactions};
     });

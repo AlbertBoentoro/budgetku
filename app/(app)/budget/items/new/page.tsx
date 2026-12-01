@@ -3,17 +3,16 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
+import { loadIncomeBudgetPeriod } from "@/lib/income-budget";
 import {
   addBudgetForPeriod,
   type BudgetItemFormInput,
   type ActionResult,
 } from "@/app/(app)/budget/actions";
 import {
-  currentMonthParam,
   fetchBudgetForMonth,
   fetchBudgetItems,
   fetchExpenseCategories,
-  isMonthParam,
   toMonthStorage,
 } from "@/lib/budgets";
 import { AppHeader } from "@/components/layout/app-header";
@@ -56,11 +55,6 @@ async function NewBudgetItemContent({
   await connection();
 
   const resolved = await searchParams;
-  const rawMonth = Array.isArray(resolved.month)
-    ? resolved.month[0]
-    : resolved.month;
-  const monthParam =
-    rawMonth && isMonthParam(rawMonth) ? rawMonth : currentMonthParam();
 
   const supabase = await createClient();
   const {
@@ -70,6 +64,9 @@ async function NewBudgetItemContent({
   if (!user) {
     return <SessionExpiredState />;
   }
+  const period=await loadIncomeBudgetPeriod(supabase,user.id,resolved).catch(()=>null);
+  if(!period)return <p role="alert">Periode anggaran gagal dimuat. Muat ulang halaman.</p>;
+  const monthParam=period.month;
 
   const budget = await fetchBudgetForMonth(
     supabase,

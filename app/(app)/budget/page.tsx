@@ -3,15 +3,14 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
-import { jakartaBudgetDate } from "@/lib/budget-cycle";
+import { jakartaBudgetDate, budgetPeriodLabel, incomeBudgetRemainingDays } from "@/lib/budget-cycle";
+import { loadIncomeBudgetPeriod } from "@/lib/income-budget";
 import {
   computeBudgetTotals,
   computeCategorySpending,
   computeItemUsage,
   fetchBudgetForMonth,
   fetchBudgetItems,
-  monthRemainingDays,
-  resolveMonthParam,
   toMonthStorage,
   type BudgetItemView,
   type CategoryRow,
@@ -71,7 +70,6 @@ async function BudgetContent({
   await connection();
 
   const resolvedSearchParams = await searchParams;
-  const monthParam = resolveMonthParam(resolvedSearchParams);
 
   const supabase = await createClient();
   const {
@@ -86,6 +84,9 @@ async function BudgetContent({
     );
   }
 
+  const period = await loadIncomeBudgetPeriod(supabase,user.id,resolvedSearchParams).catch(()=>null);
+  if (!period) return <BudgetError message="Periode anggaran gagal dimuat. Coba lagi." />;
+  const {month:monthParam,window}=period;
   const budget = await fetchBudgetForMonth(
     supabase,
     user.id,
@@ -94,9 +95,9 @@ async function BudgetContent({
 
   let cycleData: CycleMonthData = {groups:[],upcoming:[],monthlyRows:[]};
   let cycleIncomplete = false;
-  try { cycleData=await loadCycleMonth(supabase,user.id,monthParam); }
+  try { cycleData=await loadCycleMonth(supabase,user.id,monthParam,window); }
   catch { cycleIncomplete=true; }
-  const cycleNote=cycleData.monthlyRows.length>0?<p className="px-1 text-body-sm text-on-surface-variant">Alokasi 14 hari dihitung proporsional berdasarkan hari dalam bulan ini. Sisa per siklus dapat berbeda.</p>:null;
+  const cycleNote=cycleData.monthlyRows.length>0?<p className="px-1 text-body-sm text-on-surface-variant">Alokasi 14 hari pada ringkasan dihitung proporsional berdasarkan hari dalam periode ini. Sisa per siklus dapat berbeda.</p>:null;
 
   const items = budget ? await fetchBudgetItems(supabase, user.id, budget.id) : [];
 
@@ -133,6 +134,7 @@ async function BudgetContent({
       user.id,
       monthParam,
       categoryIds,
+      window,
     );
   } catch {
     spendingIncomplete = true;
@@ -152,18 +154,19 @@ async function BudgetContent({
 
   // Real days left in the selected month (date math, not money). Only shown for
   // the current/future month (N > 0); past months show no "days left" line.
-  const daysLeft = monthRemainingDays(monthParam);
+  const daysLeft = incomeBudgetRemainingDays(window);
 
   return (
     <div className="flex flex-col gap-6">
       <BudgetMonthSwitcher monthParam={monthParam} />
+      <p className="-mt-4 text-center text-body-sm text-on-surface-variant">{budgetPeriodLabel(window)}</p>
 
       <div className="flex flex-col gap-2">
         <BudgetSummary totals={totals} incomplete={spendingIncomplete || cycleIncomplete} />
         {cycleNote}
         {daysLeft > 0 ? (
           <p className="px-1 text-body-sm text-on-surface-variant">
-            Tersisa {daysLeft} hari bulan ini.
+            Tersisa {daysLeft} hari pada periode ini.
           </p>
         ) : null}
       </div>

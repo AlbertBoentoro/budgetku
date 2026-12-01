@@ -54,9 +54,9 @@ export function cycleMonthBounds(month: string): { start: string; end: string } 
   return { start, end: endDate.toISOString().slice(0, 10) };
 }
 export function budgetCyclesInMonth(
-  anchor: string, effectiveFrom: string, effectiveUntil: string | null, month: string, endDate?: string | null,
+  anchor: string, effectiveFrom: string, effectiveUntil: string | null, month: string, endDate?: string | null, bounds=cycleMonthBounds(month),
 ): BudgetCycleWindow[] {
-  const { start, end } = cycleMonthBounds(month);
+  const { start, end } = bounds;
   const dateLimit = endDate ? addBudgetDays(endDate, 1) : null;
   const limit = effectiveUntil && dateLimit ? (effectiveUntil < dateLimit ? effectiveUntil : dateLimit) : effectiveUntil ?? dateLimit;
   if (effectiveFrom >= end || (limit && limit <= start)) return [];
@@ -70,8 +70,8 @@ export function budgetCyclesInMonth(
   }
   return cycles;
 }
-export function cycleOverlappingDays(cycle: BudgetCycleWindow, month: string): number {
-  const { start, end } = cycleMonthBounds(month);
+export function cycleOverlappingDays(cycle: BudgetCycleWindow, month: string, bounds=cycleMonthBounds(month)): number {
+  const { start, end } = bounds;
   return Math.max(0, budgetDaysBetween(cycle.start > start ? cycle.start : start, cycle.end < end ? cycle.end : end));
 }
 export function formatBudgetDate(date: string): string {
@@ -113,4 +113,36 @@ export function incomeBudgetRemainingDays(window: BudgetCycleWindow, now: Date =
   const today = jakartaBudgetDate(now);
   const start = today > window.start ? today : window.start;
   return Math.max(0, budgetDaysBetween(start, window.end));
+}
+
+export interface IncomeRule { effective_month: string; income_day: number }
+export function incomeDayForMonth(month: string, rules: readonly IncomeRule[]): number | null {
+  return rules.filter(r => r.effective_month <= month + "-01").sort((a,b)=>b.effective_month.localeCompare(a.effective_month))[0]?.income_day ?? null;
+}
+export function budgetPeriodForMonth(month: string, rules: readonly IncomeRule[]): BudgetCycleWindow {
+  const next = cycleMonthBounds(month).end.slice(0,7);
+  const boundary = (m:string) => {
+    const day=incomeDayForMonth(m,rules);
+    const date=incomeDateInMonth(m,day??1);
+    return {date,iso:day===null?date+"T00:00:00.000Z":jakartaMidnightISO(date)};
+  };
+  const start=boundary(month),end=boundary(next);
+  return {start:start.date,end:end.date,startISO:start.iso,endISO:end.iso};
+}
+export function activeBudgetPeriodMonth(now:Date,rules:readonly IncomeRule[]):string {
+  const m=jakartaBudgetDate(now).slice(0,7);
+  return now.getTime()>=Date.parse(budgetPeriodForMonth(m,rules).startISO)?m:addBudgetDays(m+"-01",-1).slice(0,7);
+}
+export function nextIncomeRule(day:number,now:Date,rules:readonly IncomeRule[]):IncomeRule {
+  if(!isIncomeDay(day)) throw new RangeError("Invalid income day");
+  const today=jakartaBudgetDate(now), month=today.slice(0,7);
+  const currentStart=budgetPeriodForMonth(month,rules).start;
+  const useCurrent=incomeDateInMonth(month,day)>today && (rules.length===0 || currentStart>today);
+  return {effective_month:(useCurrent?month:cycleMonthBounds(month).end.slice(0,7))+"-01",income_day:day};
+}
+export function withIncomeRule(rules:readonly IncomeRule[],rule:IncomeRule):IncomeRule[] {
+  return [...rules.filter(r=>r.effective_month!==rule.effective_month),rule].sort((a,b)=>a.effective_month.localeCompare(b.effective_month));
+}
+export function budgetPeriodLabel(window:BudgetCycleWindow):string {
+  return formatBudgetDate(window.start)+" – "+formatBudgetDate(addBudgetDays(window.end,-1));
 }

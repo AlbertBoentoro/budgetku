@@ -3,6 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
+import { loadIncomeBudgetPeriod } from "@/lib/income-budget";
+import { budgetPeriodLabel } from "@/lib/budget-cycle";
 import { loadCycleMonth, combineCycleMonthlyTotals } from "@/lib/budget-cycle-data";
 import {
   computeAccountBalances,
@@ -85,6 +87,8 @@ interface BudgetSummary {
   remaining: number;
   barPercent: number;
   incomplete: boolean;
+  periodLabel?: string;
+  periodMonth?: string;
 }
 
 // Current-month budget summary. Guarded so a budget failure degrades to an
@@ -104,12 +108,14 @@ async function loadBudgetSummary(
   };
 
   try {
+    const period = await loadIncomeBudgetPeriod(supabase,userId);
+    month=period.month;
     const budget = await fetchBudgetForMonth(
       supabase,
       userId,
       toMonthStorage(month),
     );
-    const cycleResult = await settle(loadCycleMonth(supabase,userId,month));
+    const cycleResult = await settle(loadCycleMonth(supabase,userId,month,period.window));
     const cycleRows = cycleResult.ok ? cycleResult.value.monthlyRows : [];
     const items = budget ? await fetchBudgetItems(supabase, userId, budget.id) : [];
 
@@ -142,7 +148,7 @@ async function loadBudgetSummary(
     // fetched together instead of one after the other.
     const [categoryNameById, spendingResult] = await Promise.all([
       loadCategoryNames(),
-      settle(computeCategorySpending(supabase, userId, month, categoryIds)),
+      settle(computeCategorySpending(supabase, userId, month, categoryIds,period.window)),
     ]);
     const spending = spendingResult.ok
       ? spendingResult.value
@@ -167,6 +173,8 @@ async function loadBudgetSummary(
       // Same clamp as computeItemUsage.barPercent, applied to the totals.
       barPercent: computeItemUsage(totals.planned, totals.spent).barPercent,
       incomplete: !spendingResult.ok || !cycleResult.ok,
+      periodLabel: budgetPeriodLabel(period.window),
+      periodMonth: month,
     };
   } catch {
     return { ...empty, incomplete: true };
@@ -308,14 +316,14 @@ async function DashboardContent() {
       />
 
       <BudgetOverviewCard
-        monthLabel={monthLabel}
+        monthLabel={budget.periodLabel??monthLabel}
         hasBudget={hasBudget}
         planned={budgetPlanned}
         spent={budgetSpent}
         remaining={budgetRemaining}
         barPercent={budgetBarPercent}
         incomplete={budgetIncomplete}
-        createHref={`/budget/new?month=${month}`}
+        createHref={`/budget/new?month=${budget.periodMonth??month}`}
       />
 
       <section className="flex flex-col gap-3">
