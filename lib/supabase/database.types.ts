@@ -862,6 +862,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      reserve_testing_guest_slot: { Args: Record<PropertyKey, never>; Returns: boolean }
       set_budget_income_day: { Args: { p_day: number; p_effective_month: string }; Returns: undefined }
 
       create_budget_14day_rule_v2: {
