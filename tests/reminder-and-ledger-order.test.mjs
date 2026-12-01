@@ -75,3 +75,16 @@ test("save is enabled only for unsaved reminder changes and pending submissions 
   assert.match(form, /disabled:bg-surface-container-high/);
   assert.match(action, /savedReminderEnabled: saved\.daily_reminder_enabled/);
 });
+
+test("daily reminders default to on only for missing preferences", () => {
+  assert.match(read("app/(app)/settings/page.tsx"), /settings\?\.daily_reminder_enabled \?\? true/);
+  const sql = read("docs/sql/2026-12-default-daily-reminder.sql");
+  assert.match(sql, /alter column daily_reminder_enabled set default true/i);
+  assert.doesNotMatch(sql, /update\s+public\.user_settings/i);
+  const push = read("app/api/settings/push/route.ts");
+  assert.match(push, /user_id: user\.id, daily_reminder_enabled: true/);
+  assert.match(push, /onConflict: "user_id", ignoreDuplicates: true/);
+  assert.match(push, /Notification|notifikasi/i);
+  const device = read("components/settings/push-setup.tsx");
+  assert.match(device, /Notification\.requestPermission\(\)/);
+});

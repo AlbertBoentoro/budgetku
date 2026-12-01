@@ -102,6 +102,17 @@ export async function POST(request: Request) {
     return textResponse("Data notifikasi tidak valid.", 400);
   }
 
+  // A first-time device subscription must also have a reminder schedule.
+  // Ignore conflicts so an explicit OFF choice is never reset to ON.
+  const { error: settingsError } = await supabase.from("user_settings").upsert(
+    { user_id: user.id, daily_reminder_enabled: true },
+    { onConflict: "user_id", ignoreDuplicates: true },
+  );
+  if (settingsError) {
+    console.error("Reminder defaults could not be initialized:", settingsError.message);
+    return textResponse("Pengaturan pengingat gagal disiapkan. Coba lagi.", 500);
+  }
+
   const { data: existing, error: selectError } = await supabase
     .from("push_subscriptions")
     .select("id, subscription")

@@ -154,7 +154,7 @@ async function SettingsContent() {
           </p>
         ) : (
           <PreferencesForm
-            dailyReminderEnabled={settings?.daily_reminder_enabled ?? false}
+            dailyReminderEnabled={settings?.daily_reminder_enabled ?? true}
             stagingPreferenceTest={process.env.VERCEL_ENV === "preview" && isStagingEmailLoginAllowed()}
             reminderConfigured={Boolean(
                 process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY &&
