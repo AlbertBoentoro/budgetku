@@ -47,8 +47,9 @@ try{
  await page.screenshot({path:"/tmp/budgetku-settings-smoke-reminder.png",fullPage:true});
  console.log("PASS: one reminder section, persisted OFF/ON, permission requested by checkbox (mocked grant)");
  await page.getByRole("link",{name:/Tanggal Gajian/}).click();
- const picker=page.getByRole("button",{name:/Setiap tanggal 1$/});
+ const picker=page.locator("#income-day");
  await picker.waitFor({timeout:30000});
+ assert.match(await picker.innerText(),/Setiap tanggal 1\b/);
  await picker.click();
  const sheet=page.getByRole("dialog",{name:"Pilih Tanggal"});
  await sheet.waitFor();
@@ -59,14 +60,14 @@ try{
  assert.ok(bounds&&bounds.x>=0&&bounds.width<=390&&bounds.y+bounds.height<=845,"Bottom sheet fits mobile viewport");
  await sheet.getByRole("button",{name:"Tanggal 6",exact:true}).click();
  await sheet.waitFor({state:"hidden"});
- await page.getByRole("button",{name:"Setiap tanggal 6",exact:true}).waitFor();
+ await page.waitForFunction(()=>document.getElementById("income-day")?.textContent?.includes("Setiap tanggal 6"));
  page.once("dialog",dialog=>dialog.accept());
  await page.getByRole("button",{name:"Simpan pengaturan",exact:true}).click();
  await page.waitForFunction(()=>[...document.querySelectorAll("button")].some(b=>b.textContent?.trim()==="Simpan pengaturan"&&b.disabled));
  await page.reload({waitUntil:"domcontentloaded"});
- await page.getByRole("button",{name:"Setiap tanggal 6",exact:true}).waitFor({timeout:30000});
+ await page.waitForFunction(()=>document.getElementById("income-day")?.textContent?.includes("Setiap tanggal 6"),null,{timeout:30000});
  await page.setViewportSize({width:1280,height:800});
- await page.getByRole("button",{name:"Setiap tanggal 6",exact:true}).click();
+ await picker.click();
  await sheet.waitFor();
  await page.keyboard.press("Escape");
  await sheet.waitFor({state:"hidden"});
