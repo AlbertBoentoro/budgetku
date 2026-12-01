@@ -107,15 +107,13 @@ test("one reminder card requests device permission from checkbox and supports de
   assert.match(push,/method:"POST"/);
   assert.doesNotMatch(push,/useEffect/);
 });
-test("income date uses a native modal bottom sheet with all 31 days and explicit save",()=>{
+test("income date displays all 31 days immediately without a dropdown or modal and retains explicit save",()=>{
  const source=read("components/settings/income-date-form.tsx");
- assert.match(source,/dialog\.showModal\(\)/);
- assert.match(source,/aria-haspopup="dialog"/);
- assert.match(source,/<dialog[\s\S]*?rounded-t-3xl/);
- assert.match(source,/grid-cols-7/);
+ assert.match(source,/<div id="income-day" className="grid grid-cols-7/);
  assert.match(source,/Array\.from\(\{length:31\}/);
  assert.match(source,/aria-pressed=\{value===day\}/);
- assert.match(source,/onClose=\{\(\)=>pickerRef\.current\?\.focus\(\)\}/);
+ assert.match(source,/onClick=\{\(\)=>chooseDay\(value\)\}/);
+ assert.match(source,/disabled=\{pending\}/);
  assert.match(source,/saveIncomeDay\(day,next\.effective_month\)/);
- assert.doesNotMatch(source,/<select/);
+ assert.doesNotMatch(source,/<select|<dialog|showModal|aria-haspopup|openPicker/);
 });
