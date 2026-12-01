@@ -28,15 +28,15 @@ export async function readDeviceReminder():Promise<boolean> {
   return result.enabled===true;
 }
 
-export async function requestDeviceReminder(configured:boolean):Promise<{enabled:boolean;message:string}> {
+export async function requestDeviceReminder(configured:boolean):Promise<{enabled:boolean;permissionGranted?:boolean;message:string}> {
   if(!supportsDevicePush()){
     return {enabled:false,message:"Perangkat belum mendukung Web Push. Di iPhone/iPad, tambahkan Budgetku ke Layar Utama lalu buka aplikasinya."};
   }
   try {
-    // Must be invoked directly from a checkbox or button gesture, never on load.
+    // Must be invoked directly from a checkbox gesture, never on load.
     const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();
     if(permission!=="granted")return {enabled:false,message:permission==="denied"?"Izin notifikasi ditolak. Izinkan melalui pengaturan perangkat/browser.":"Izin notifikasi belum diberikan."};
-    if(!configured)return {enabled:false,message:"Izin diberikan. Pengiriman notifikasi belum dikonfigurasi di server."};
+    if(!configured)return {enabled:false,permissionGranted:true,message:"Izin diberikan. Pengiriman notifikasi belum dikonfigurasi di server."};
     const keyResponse=await fetch("/api/settings/push",{cache:"no-store"});
     if(!keyResponse.ok)return {enabled:false,message:await keyResponse.text()};
     const {publicKey}:{publicKey:string}=await keyResponse.json();

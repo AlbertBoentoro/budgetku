@@ -96,11 +96,12 @@ test("one reminder card requests device permission from checkbox and supports de
   assert.match(page,/id="settings-reminder"/);
   assert.doesNotMatch(page,/<PushSetup|settings-notifications|>\s*Preferensi\s*</);
   assert.match(form,/onCheckedChange=\{\(checked\) => changeReminder\(checked === true\)\}/);
-  assert.match(form,/void enableDevice\(true\)/);
+  assert.match(form,/void enableDevice\(\)/);
   assert.match(form,/await requestDeviceReminder\(reminderConfigured\)/);
-  assert.match(form,/result\.enabled\|\|stagingPreferenceTest/);
+  assert.match(form,/result\.enabled\|\|\(stagingPreferenceTest&&result\.permissionGranted\)/);
   assert.match(form,/reminderEnabled && reminderConfigured && !deviceEnabled/);
-  assert.match(form,/Izinkan notifikasi/);
+  assert.doesNotMatch(form,/Izinkan notifikasi|onClick=.*enableDevice/);
+  assert.match(form,/Hapus centang lalu centang kembali/);
   assert.match(push,/await Notification\.requestPermission\(\)/);
   assert.match(push,/if\(permission!=="granted"\)return/);
   assert.match(push,/method:"POST"/);

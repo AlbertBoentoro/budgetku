@@ -13,7 +13,7 @@ try{
    Object.defineProperty(Notification,"permission",{configurable:true,get:()=> "default"});
    Object.defineProperty(Notification,"requestPermission",{configurable:true,value:async()=>{
     window.__budgetkuPermissionRequests=(window.__budgetkuPermissionRequests??0)+1;
-    return "granted";
+    return window.__budgetkuPermissionResult??"granted";
    }});
   }
  });
@@ -30,6 +30,7 @@ try{
  const section=page.locator('section[aria-labelledby="settings-reminder"]');
  assert.equal(await section.count(),1);
  assert.equal(await page.getByText("Notifikasi perangkat",{exact:true}).count(),0);
+ assert.equal(await page.getByRole("button",{name:"Izinkan notifikasi",exact:true}).count(),0);
  const save=section.getByRole("button",{name:"Simpan pengaturan"});
  assert.equal(await reminder.isChecked(),true);
  await reminder.click();
@@ -39,8 +40,14 @@ try{
  await page.reload({waitUntil:"domcontentloaded"});
  await reminder.waitFor();
  assert.equal(await reminder.isChecked(),false);
+ await page.evaluate(()=>{window.__budgetkuPermissionResult="denied";});
  await reminder.click();
- await page.waitForFunction(()=>window.__budgetkuPermissionRequests===1);
+ await section.getByText(/Izin notifikasi ditolak/).waitFor({timeout:20000});
+ assert.equal(await reminder.isChecked(),false);
+ assert.equal(await save.isDisabled(),true);
+ await page.evaluate(()=>{window.__budgetkuPermissionResult="granted";});
+ await reminder.click();
+ await page.waitForFunction(()=>window.__budgetkuPermissionRequests===2);
  await page.waitForFunction(()=>document.getElementById("dailyReminderEnabled")?.getAttribute("aria-checked")==="true");
  await save.click();
  await section.getByText(/Pengaturan tersimpan/).waitFor({timeout:20000});
@@ -63,7 +70,9 @@ try{
  await page.waitForFunction(()=>document.getElementById("income-day")?.textContent?.includes("Setiap tanggal 6"));
  page.once("dialog",dialog=>dialog.accept());
  await page.getByRole("button",{name:"Simpan pengaturan",exact:true}).click();
- await page.waitForFunction(()=>[...document.querySelectorAll("button")].some(b=>b.textContent?.trim()==="Simpan pengaturan"&&b.disabled));
+ // Wait for the completed server response, not the disabled button during the pending transition.
+ await page.getByText("Periode transisi:",{exact:false}).waitFor({state:"hidden",timeout:30000});
+ await page.waitForFunction(()=>document.getElementById("income-day")?.textContent?.includes("Setiap tanggal 6")&&!document.getElementById("income-day")?.disabled);
  await page.reload({waitUntil:"domcontentloaded"});
  await page.waitForFunction(()=>document.getElementById("income-day")?.textContent?.includes("Setiap tanggal 6"),null,{timeout:30000});
  await page.setViewportSize({width:1280,height:800});

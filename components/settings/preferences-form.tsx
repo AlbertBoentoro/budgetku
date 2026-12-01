@@ -34,20 +34,20 @@ export function PreferencesForm({
     void readDeviceReminder().then(enabled=>{if(!cancelled)setDeviceEnabled(enabled);}).catch(()=>{if(!cancelled)setDeviceMessage("Status notifikasi gagal diperiksa.");}).finally(()=>{if(!cancelled)setChecking(false);});
     return ()=>{cancelled=true;};
   },[reminderConfigured]);
-  async function enableDevice(turnOn:boolean){
+  async function enableDevice(){
     if(devicePending||pending||checking)return;
     setDevicePending(true);setDeviceMessage("");
     const result=await requestDeviceReminder(reminderConfigured);
     setDeviceEnabled(result.enabled);
     setDeviceMessage(result.message);
     // Preview may save the preference without pretending that delivery works.
-    if(turnOn&&(result.enabled||stagingPreferenceTest))setReminderEnabled(true);
+    if(result.enabled||(stagingPreferenceTest&&result.permissionGranted))setReminderEnabled(true);
     setDevicePending(false);
   }
   function changeReminder(checked:boolean){
     if(!checked){setReminderEnabled(false);setDeviceMessage("");return;}
     if(deviceEnabled){setReminderEnabled(true);return;}
-    void enableDevice(true);
+    void enableDevice();
   }
   const hasChanges = reminderEnabled !== savedReminderEnabled;
   const saveDisabled = pending || !hasChanges || devicePending || checking || (reminderEnabled && reminderConfigured && !deviceEnabled);
@@ -89,7 +89,7 @@ export function PreferencesForm({
             Setiap hari sekitar pukul 20.00 WIB.
           </p>
           {reminderEnabled&&<p className="text-body-sm text-on-surface-variant">
-            {checking?"Memeriksa izin perangkat...":deviceEnabled?"Notifikasi aktif di perangkat ini.":"Notifikasi belum aktif di perangkat ini."}
+            {checking?"Memeriksa izin perangkat...":deviceEnabled?"Notifikasi aktif di perangkat ini.":"Notifikasi belum aktif di perangkat ini. Hapus centang lalu centang kembali untuk meminta izin."}
           </p>}
           {!reminderConfigured ? (
             <p className="text-body-sm text-on-surface-variant">
@@ -98,10 +98,6 @@ export function PreferencesForm({
                 : "Menunggu konfigurasi Web Push di server."}
             </p>
           ) : null}
-          {reminderEnabled&&!deviceEnabled&&!checking&&(reminderConfigured||stagingPreferenceTest)&&
-            <Button type="button" variant="outline" disabled={devicePending||pending} onClick={()=>void enableDevice(false)} className="h-11 w-fit">
-              {devicePending?"Memproses...":"Izinkan notifikasi"}
-            </Button>}
           {deviceMessage&&<p role="status" aria-live="polite" className="text-body-sm text-on-surface-variant">{deviceMessage}</p>}
           {!reminderEnabled&&savedReminderEnabled&&<p className="text-body-sm text-on-surface-variant">Simpan untuk menghentikan pengingat di semua perangkat.</p>}
         </div>
