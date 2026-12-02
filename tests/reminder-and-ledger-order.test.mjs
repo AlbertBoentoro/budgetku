@@ -58,7 +58,7 @@ test("only the dedicated staging preview can save a reminder without push config
   assert.match(page, gate);
   assert.match(action, gate);
   assert.match(action, /if \(reminderEnabled && !reminderConfigured && !stagingPreferenceTest\)/);
-  assert.match(form, /!reminderConfigured && !savedReminderEnabled && !stagingPreferenceTest/);
+  assert.match(form, /!reminderConfigured && !reminderEnabled && !savedReminderEnabled && !stagingPreferenceTest/);
   assert.match(action, /pengiriman notifikasi belum aktif/);
   assert.match(form, /notifikasi belum dikirim/);
 });
@@ -69,7 +69,7 @@ test("save is enabled only for unsaved reminder changes and pending submissions 
   const action = read("app/(app)/settings/actions.ts");
   assert.match(form, /state\.savedReminderEnabled \?\? dailyReminderEnabled/);
   assert.match(form, /hasChanges = reminderEnabled !== savedReminderEnabled/);
-  assert.match(form, /saveDisabled = pending \|\| !hasChanges/);
+  assert.match(form, /saveDisabled = pending \|\| !hasChanges \|\| devicePending \|\| checking/);
   assert.match(form, /disabled=\{saveDisabled\}/);
   assert.match(form, /if \(saveDisabled\) return;/);
   assert.match(form, /disabled:bg-surface-container-high/);
@@ -87,4 +87,33 @@ test("daily reminders default to on only for missing preferences", () => {
   assert.match(push, /Notification|notifikasi/i);
   const device = read("components/settings/push-setup.tsx");
   assert.match(device, /Notification\.requestPermission\(\)/);
+});
+
+test("one reminder card requests device permission from checkbox and supports default-on activation",()=>{
+  const page=read("app/(app)/settings/page.tsx");
+  const form=read("components/settings/preferences-form.tsx");
+  const push=read("components/settings/push-setup.tsx");
+  assert.match(page,/id="settings-reminder"/);
+  assert.doesNotMatch(page,/<PushSetup|settings-notifications|>\s*Preferensi\s*</);
+  assert.match(form,/onCheckedChange=\{\(checked\) => changeReminder\(checked === true\)\}/);
+  assert.match(form,/void enableDevice\(\)/);
+  assert.match(form,/await requestDeviceReminder\(reminderConfigured\)/);
+  assert.match(form,/result\.enabled\|\|\(stagingPreferenceTest&&result\.permissionGranted\)/);
+  assert.match(form,/reminderEnabled && reminderConfigured && !deviceEnabled/);
+  assert.doesNotMatch(form,/Izinkan notifikasi|onClick=.*enableDevice/);
+  assert.match(form,/Hapus centang lalu centang kembali/);
+  assert.match(push,/await Notification\.requestPermission\(\)/);
+  assert.match(push,/if\(permission!=="granted"\)return/);
+  assert.match(push,/method:"POST"/);
+  assert.doesNotMatch(push,/useEffect/);
+});
+test("income date displays all 31 days immediately without a dropdown or modal and retains explicit save",()=>{
+ const source=read("components/settings/income-date-form.tsx");
+ assert.match(source,/<div id="income-day" className="grid grid-cols-7/);
+ assert.match(source,/Array\.from\(\{length:31\}/);
+ assert.match(source,/aria-pressed=\{value===day\}/);
+ assert.match(source,/onClick=\{\(\)=>chooseDay\(value\)\}/);
+ assert.match(source,/disabled=\{pending\}/);
+ assert.match(source,/saveIncomeDay\(day,next\.effective_month\)/);
+ assert.doesNotMatch(source,/<select|<dialog|showModal|aria-haspopup|openPicker/);
 });

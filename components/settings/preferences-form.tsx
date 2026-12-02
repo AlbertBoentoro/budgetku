@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
+import {readDeviceReminder,requestDeviceReminder} from "@/components/settings/push-setup";
 
 import {
   saveSettings,
@@ -22,9 +23,34 @@ export function PreferencesForm({
 }) {
   const [state, action, pending] = useActionState(saveSettings, INITIAL_STATE);
   const [reminderEnabled, setReminderEnabled] = useState(dailyReminderEnabled);
+  const [deviceEnabled,setDeviceEnabled]=useState(false);
+  const [devicePending,setDevicePending]=useState(false);
+  const [checking,setChecking]=useState(reminderConfigured);
+  const [deviceMessage,setDeviceMessage]=useState("");
   const savedReminderEnabled = state.savedReminderEnabled ?? dailyReminderEnabled;
+  useEffect(()=>{
+    if(!reminderConfigured)return;
+    let cancelled=false;
+    void readDeviceReminder().then(enabled=>{if(!cancelled)setDeviceEnabled(enabled);}).catch(()=>{if(!cancelled)setDeviceMessage("Status notifikasi gagal diperiksa.");}).finally(()=>{if(!cancelled)setChecking(false);});
+    return ()=>{cancelled=true;};
+  },[reminderConfigured]);
+  async function enableDevice(){
+    if(devicePending||pending||checking)return;
+    setDevicePending(true);setDeviceMessage("");
+    const result=await requestDeviceReminder(reminderConfigured);
+    setDeviceEnabled(result.enabled);
+    setDeviceMessage(result.message);
+    // Preview may save the preference without pretending that delivery works.
+    if(result.enabled||(stagingPreferenceTest&&result.permissionGranted))setReminderEnabled(true);
+    setDevicePending(false);
+  }
+  function changeReminder(checked:boolean){
+    if(!checked){setReminderEnabled(false);setDeviceMessage("");return;}
+    if(deviceEnabled){setReminderEnabled(true);return;}
+    void enableDevice();
+  }
   const hasChanges = reminderEnabled !== savedReminderEnabled;
-  const saveDisabled = pending || !hasChanges;
+  const saveDisabled = pending || !hasChanges || devicePending || checking || (reminderEnabled && reminderConfigured && !deviceEnabled);
 
   return (
     <form
@@ -44,8 +70,8 @@ export function PreferencesForm({
         <Checkbox
           id="dailyReminderEnabled"
           checked={reminderEnabled}
-          onCheckedChange={(checked) => setReminderEnabled(checked === true)}
-          disabled={pending || (!reminderConfigured && !savedReminderEnabled && !stagingPreferenceTest)}
+          onCheckedChange={(checked) => changeReminder(checked === true)}
+          disabled={pending || devicePending || checking || (!reminderConfigured && !reminderEnabled && !savedReminderEnabled && !stagingPreferenceTest)}
           className="size-11 rounded-md"
           aria-label="Aktifkan pengingat harian"
         />
@@ -62,6 +88,9 @@ export function PreferencesForm({
           <p className="text-body-sm text-on-surface-variant">
             Setiap hari sekitar pukul 20.00 WIB.
           </p>
+          {reminderEnabled&&<p className="text-body-sm text-on-surface-variant">
+            {checking?"Memeriksa izin perangkat...":deviceEnabled?"Notifikasi aktif di perangkat ini.":"Notifikasi belum aktif di perangkat ini. Hapus centang lalu centang kembali untuk meminta izin."}
+          </p>}
           {!reminderConfigured ? (
             <p className="text-body-sm text-on-surface-variant">
               {stagingPreferenceTest
@@ -69,6 +98,8 @@ export function PreferencesForm({
                 : "Menunggu konfigurasi Web Push di server."}
             </p>
           ) : null}
+          {deviceMessage&&<p role="status" aria-live="polite" className="text-body-sm text-on-surface-variant">{deviceMessage}</p>}
+          {!reminderEnabled&&savedReminderEnabled&&<p className="text-body-sm text-on-surface-variant">Simpan untuk menghentikan pengingat di semua perangkat.</p>}
         </div>
       </div>
 

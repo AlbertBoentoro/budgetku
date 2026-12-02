@@ -12,3 +12,12 @@ export function isStagingEmailLoginAllowed(): boolean {
   return process.env.VERCEL_ENV !== "production" &&
     process.env.NEXT_PUBLIC_SUPABASE_URL === STAGING_SUPABASE_URL;
 }
+
+/** Browser testing starts a private synthetic session, never a shared account. */
+export function isStagingAutoLoginAllowed(): boolean {
+  return process.env.VERCEL_ENV === "preview" && isStagingEmailLoginAllowed() &&
+    Boolean(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+}
+export function isPreviewMisconfigured(): boolean {
+  return process.env.VERCEL_ENV === "preview" && !isStagingAutoLoginAllowed();
+}

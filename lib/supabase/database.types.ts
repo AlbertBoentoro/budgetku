@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      budget_income_rules: {
+        Row: { user_id: string; effective_month: string; income_day: number; month_offset: number }
+        Insert: { user_id: string; effective_month: string; income_day: number; month_offset?: number }
+        Update: { user_id?: string; effective_month?: string; income_day?: number; month_offset?: number }
+        Relationships: []
+      }
       user_settings: {
         Row: {
           cloud_backup_enabled: boolean
@@ -856,6 +862,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      reserve_testing_guest_slot: { Args: Record<PropertyKey, never>; Returns: boolean }
+      set_budget_income_day: { Args: { p_day: number; p_effective_month: string }; Returns: undefined }
+
       create_budget_14day_rule_v2: {
         Args: { p_amount: number; p_anchor: string; p_category_id: string; p_monthly_item_id?: string; p_notes?: string; p_end_date?: string }
         Returns: string

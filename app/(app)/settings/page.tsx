@@ -12,7 +12,6 @@ import { Icon } from "@/components/ui/icon";
 import { LogoutConfirm } from "@/components/settings/logout-confirm";
 import { ThemeSettingRow } from "@/components/settings/theme-setting-row";
 import { PreferencesForm } from "@/components/settings/preferences-form";
-import { PushSetup } from "@/components/settings/push-setup";
 import { SettingsLoading } from "@/app/(app)/settings/loading";
 
 export default function SettingsPage() {
@@ -138,19 +137,19 @@ async function SettingsContent() {
         </ul>
       </section>
 
-      <section aria-labelledby="settings-preferences" className="flex flex-col gap-3">
+      <section aria-labelledby="settings-reminder" className="flex flex-col gap-3">
         <h2
-          id="settings-preferences"
+          id="settings-reminder"
           className="px-1 text-label-md font-semibold text-on-surface-variant"
         >
-          Preferensi
+          Pengingat
         </h2>
         {settingsError ? (
           <p
             role="alert"
             className="rounded-xl border border-expense/30 bg-surface-container-lowest p-4 text-body-sm text-expense"
           >
-            Preferensi gagal dimuat. Muat ulang halaman untuk mencoba lagi.
+            Pengingat gagal dimuat. Muat ulang halaman untuk mencoba lagi.
           </p>
         ) : (
           <PreferencesForm
@@ -167,23 +166,9 @@ async function SettingsContent() {
         )}
       </section>
 
-      <section aria-labelledby="settings-notifications" className="flex flex-col gap-3">
-        <h2
-          id="settings-notifications"
-          className="px-1 text-label-md font-semibold text-on-surface-variant"
-        >
-          Pengingat
-        </h2>
-        <PushSetup
-          configured={Boolean(
-            process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY &&
-              process.env.VAPID_PRIVATE_KEY &&
-              process.env.VAPID_SUBJECT &&
-              process.env.CRON_SECRET &&
-              process.env.SUPABASE_SERVICE_ROLE_KEY,
-          )}
-          initiallyEnabled={false}
-        />
+      <section aria-label="Periode anggaran" className="flex flex-col gap-3">
+        <h2 className="px-1 text-label-md font-semibold text-on-surface-variant">Anggaran</h2>
+        <ul className="rounded-xl border border-outline-variant bg-surface-container-lowest"><SettingsLinkRow href="/settings/income-date" glyph="calendar_month" title="Tanggal Gajian" description="Atur awal dan akhir anggaran bulanan."/></ul>
       </section>
 
       <section aria-labelledby="settings-export" className="flex flex-col gap-3">

@@ -14,9 +14,10 @@ import { Icon } from "@/components/ui/icon";
 
 interface BudgetMonthSwitcherProps {
   monthParam: string;
+  periodLabel?: string;
 }
 
-export function BudgetMonthSwitcher({ monthParam }: BudgetMonthSwitcherProps) {
+export function BudgetMonthSwitcher({ monthParam, periodLabel }: BudgetMonthSwitcherProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -44,7 +45,7 @@ export function BudgetMonthSwitcher({ monthParam }: BudgetMonthSwitcherProps) {
         </button>
 
         <span className="min-w-[8rem] text-center text-title-md text-on-surface">
-          {formatMonthLabel(monthParam)}
+          {periodLabel??formatMonthLabel(monthParam)}
         </span>
         {/* Keeps the native month picker + keyboard selection available while
             the visible control is the pill; hidden from sighted layout. */}

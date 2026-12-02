@@ -151,6 +151,7 @@ export function buildTransactionListQuery(
   supabase: ServerSupabaseClient,
   userId: string,
   filters: TransactionFilters,
+  period?: {startISO:string;endISO:string},
 ) {
   let query = supabase
     .from("transactions")
@@ -193,7 +194,9 @@ export function buildTransactionListQuery(
     query = query.eq("category_id", filters.category);
   }
 
-  if (filters.month && MONTH_PATTERN.test(filters.month)) {
+  if (period) {
+    query=query.gte("transaction_at",period.startISO).lt("transaction_at",period.endISO);
+  } else if (filters.month && MONTH_PATTERN.test(filters.month)) {
     const [year, month] = filters.month.split("-").map(Number);
     // Month-bounded range in UTC: [first of month, first of next month).
     const start = new Date(Date.UTC(year, month - 1, 1)).toISOString();
@@ -252,8 +255,9 @@ export async function computeMonthIncomeExpense(
   supabase: ServerSupabaseClient,
   userId: string,
   monthParam: string,
+  period?: {startISO:string;endISO:string},
 ): Promise<MonthIncomeExpense> {
-  const { startISO, endISO } = monthRange(monthParam);
+  const { startISO, endISO } = period??monthRange(monthParam);
 
   const data = await fetchAllPages((from, to) => supabase
     .from("transactions")

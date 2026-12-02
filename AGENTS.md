@@ -1,7 +1,7 @@
 # Budgetku agent guidance
 
-**Standing environment/login contract (user instruction 2026-11-09):**
-- Read `docs/testing-login-contract.md` before changing preview, staging, deployment, or auth. Testing uses **email + password**, never Google login. Production remains Google OAuth.
+**Standing environment/login contract (user instruction 2026-12-01; supersedes 2026-11-09):**
+- Read `docs/testing-login-contract.md` before changing preview, staging, deployment, or auth. Every user-facing preview opens directly in an isolated dummy guest session with **no manual account, email, password, or Google login**. Production remains Google OAuth. Verify fresh-browser entry, dashboard, affected feature and runtime errors before sharing a testing link; READY alone is insufficient. Global preview env defaults must point to staging. Local legacy tests may still use email/password.
 - Do not tie staging login to Smart Restore feature flags. Do not route preview to production Supabase.
 
 For the active Financial Integrity Phase 0 task, automatically read `docs/phase0-handoff.md` before work. This contains the user's existing approval scope, current PR, test evidence and remaining blockers. Do not ask the user to repeat the task or reproduce chat history.

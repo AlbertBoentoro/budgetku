@@ -1,4 +1,5 @@
 import { updateSession } from "@/lib/supabase/proxy";
+import { isPreviewMisconfigured } from "@/lib/auth/staging-email-login";
 import { isPublicTestingDemoAllowed } from "@/lib/auth/public-testing-demo";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -9,6 +10,13 @@ export async function proxy(request: NextRequest) {
     request.nextUrl.pathname.startsWith("/testing/");
   if (isDemoRoute && isPublicTestingDemoAllowed()) {
     return NextResponse.next();
+  }
+  // Fail closed before any Supabase call if a preview accidentally points at production.
+  if(isPreviewMisconfigured()){
+    if(request.nextUrl.pathname==="/auth/login")return NextResponse.next();
+    if(request.nextUrl.pathname.startsWith("/api/")||request.nextUrl.pathname==="/auth/testing/session")return new NextResponse("Testing configuration unavailable",{status:503});
+    const url=request.nextUrl.clone();url.pathname="/auth/login";url.search="";
+    return NextResponse.redirect(url);
   }
   return await updateSession(request);
 }

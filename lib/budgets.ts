@@ -201,13 +201,14 @@ export async function computeCategorySpending(
   userId: string,
   monthParam: string,
   categoryIds?: string[],
+  period?: {startISO:string;endISO:string},
 ): Promise<Map<string, number>> {
   // An explicit empty id list means there is nothing to sum; skip the query.
   if (categoryIds && categoryIds.length === 0) {
     return new Map<string, number>();
   }
 
-  const { startISO, endISO } = monthRange(monthParam);
+  const { startISO, endISO } = period ?? monthRange(monthParam);
 
   const data = await fetchAllPages((from, to) => {
     let query = supabase

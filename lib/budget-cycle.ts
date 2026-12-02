@@ -54,9 +54,9 @@ export function cycleMonthBounds(month: string): { start: string; end: string } 
   return { start, end: endDate.toISOString().slice(0, 10) };
 }
 export function budgetCyclesInMonth(
-  anchor: string, effectiveFrom: string, effectiveUntil: string | null, month: string, endDate?: string | null,
+  anchor: string, effectiveFrom: string, effectiveUntil: string | null, month: string, endDate?: string | null, bounds=cycleMonthBounds(month),
 ): BudgetCycleWindow[] {
-  const { start, end } = cycleMonthBounds(month);
+  const { start, end } = bounds;
   const dateLimit = endDate ? addBudgetDays(endDate, 1) : null;
   const limit = effectiveUntil && dateLimit ? (effectiveUntil < dateLimit ? effectiveUntil : dateLimit) : effectiveUntil ?? dateLimit;
   if (effectiveFrom >= end || (limit && limit <= start)) return [];
@@ -70,10 +70,93 @@ export function budgetCyclesInMonth(
   }
   return cycles;
 }
-export function cycleOverlappingDays(cycle: BudgetCycleWindow, month: string): number {
-  const { start, end } = cycleMonthBounds(month);
+export function cycleOverlappingDays(cycle: BudgetCycleWindow, month: string, bounds=cycleMonthBounds(month)): number {
+  const { start, end } = bounds;
   return Math.max(0, budgetDaysBetween(cycle.start > start ? cycle.start : start, cycle.end < end ? cycle.end : end));
 }
 export function formatBudgetDate(date: string): string {
   return new Intl.DateTimeFormat("id-ID", {day:"numeric", month:"short", year:"numeric", timeZone:"UTC"}).format(new Date(date+"T00:00:00Z"));
+}
+
+/** A monthly income date is a calendar day, not a fixed 30-day interval. */
+export function isIncomeDay(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 31;
+}
+
+/** Clamp independently in each month (e.g. Jan 31 -> Feb 28 -> Mar 31). */
+export function incomeDateInMonth(month: string, incomeDay: number): string {
+  if (!isIncomeDay(incomeDay)) throw new RangeError("Invalid income day");
+  const bounds = cycleMonthBounds(month);
+  const last = Number(addBudgetDays(bounds.end, -1).slice(8, 10));
+  return month + "-" + String(Math.min(incomeDay, last)).padStart(2, "0");
+}
+
+/** Month key denotes the month in which a period begins; end is exclusive. */
+export function incomeBudgetWindow(month: string, incomeDay: number): BudgetCycleWindow {
+  const start = incomeDateInMonth(month, incomeDay);
+  const nextMonth = cycleMonthBounds(month).end.slice(0, 7);
+  const end = incomeDateInMonth(nextMonth, incomeDay);
+  return { start, end, startISO: jakartaMidnightISO(start), endISO: jakartaMidnightISO(end) };
+}
+
+/** Find the active period by WIB date, not by server-local calendar month. */
+export function incomeBudgetMonthAt(now: Date, incomeDay: number): string {
+  const today = jakartaBudgetDate(now);
+  const month = today.slice(0, 7);
+  return today >= incomeDateInMonth(month, incomeDay)
+    ? month
+    : addBudgetDays(month + "-01", -1).slice(0, 7);
+}
+
+/** Count local calendar days through the last inclusive date; zero after end. */
+export function incomeBudgetRemainingDays(window: BudgetCycleWindow, now: Date = new Date()): number {
+  const today = jakartaBudgetDate(now);
+  const start = today > window.start ? today : window.start;
+  return Math.max(0, budgetDaysBetween(start, window.end));
+}
+
+// Internal month keys remain stable. A first payday in the current month
+// uses the next unused monthly key, rather than reopening last month's budget.
+export interface IncomeRule { effective_month: string; income_day: number; month_offset?: number }
+function incomeRuleForMonth(month:string,rules:readonly IncomeRule[]):IncomeRule|undefined {
+  return rules.filter(r=>r.effective_month<=month+"-01").sort((a,b)=>b.effective_month.localeCompare(a.effective_month))[0];
+}
+export function incomeDayForMonth(month:string,rules:readonly IncomeRule[]):number|null {
+  return incomeRuleForMonth(month,rules)?.income_day??null;
+}
+function shiftIncomeMonth(month:string,offset:number):string {
+  return offset===-1?addBudgetDays(month+"-01",-1).slice(0,7):offset===1?cycleMonthBounds(month).end.slice(0,7):month;
+}
+export function budgetPeriodForMonth(month:string,rules:readonly IncomeRule[]):BudgetCycleWindow {
+  const next=shiftIncomeMonth(month,1);
+  const boundary=(m:string)=>{
+    const rule=incomeRuleForMonth(m,rules);
+    const date=incomeDateInMonth(shiftIncomeMonth(m,rule?.month_offset??0),rule?.income_day??1);
+    return {date,iso:rule?jakartaMidnightISO(date):date+"T00:00:00.000Z"};
+  };
+  const start=boundary(month),end=boundary(next);
+  return {start:start.date,end:end.date,startISO:start.iso,endISO:end.iso};
+}
+export function activeBudgetPeriodMonth(now:Date,rules:readonly IncomeRule[]):string {
+  const m=jakartaBudgetDate(now).slice(0,7);
+  const next=shiftIncomeMonth(m,1);
+  if(now.getTime()>=Date.parse(budgetPeriodForMonth(next,rules).startISO))return next;
+  return now.getTime()>=Date.parse(budgetPeriodForMonth(m,rules).startISO)?m:shiftIncomeMonth(m,-1);
+}
+export function nextIncomeRule(day:number,now:Date,rules:readonly IncomeRule[]):IncomeRule {
+  if(!isIncomeDay(day))throw new RangeError("Invalid income day");
+  const today=jakartaBudgetDate(now),month=today.slice(0,7);
+  const key=activeBudgetPeriodMonth(now,rules);
+  let next=shiftIncomeMonth(key,1);
+  // Preserve the current key and its start. Shorten its remaining window
+  // to the upcoming payday when that payday is still ahead this month.
+  const offset=rules.length?(rules[0].month_offset??0):(incomeDateInMonth(month,day)>today?-1:0);
+  if(incomeDateInMonth(shiftIncomeMonth(next,offset),day)<=today)next=shiftIncomeMonth(next,1);
+  return {effective_month:next+"-01",income_day:day,month_offset:offset};
+}
+export function withIncomeRule(rules:readonly IncomeRule[],rule:IncomeRule):IncomeRule[] {
+  return [...rules.filter(r=>r.effective_month!==rule.effective_month),rule].sort((a,b)=>a.effective_month.localeCompare(b.effective_month));
+}
+export function budgetPeriodLabel(window:BudgetCycleWindow):string {
+  return formatBudgetDate(window.start)+" – "+formatBudgetDate(addBudgetDays(window.end,-1));
 }

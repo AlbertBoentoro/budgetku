@@ -11,6 +11,7 @@ export function budgetCategoryHistoryHref(
     type: "expense",
     category: categoryId,
     month: monthParam,
+    budgetPeriod: "1",
   });
   return `/transactions?${params.toString()}`;
 }

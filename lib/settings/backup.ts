@@ -13,6 +13,7 @@ export async function buildUserBackup(
     budgets,
     budgetItems,
     budget14dayRules,
+    budgetIncomeRules,
     categories,
     transactions,
     recurringTransactions,
@@ -53,6 +54,7 @@ export async function buildUserBackup(
         .order("id")
         .range(from, to),
     ),
+    fetchAllPages((from,to)=>supabase.from("budget_income_rules").select("*").eq("user_id",userId).order("effective_month").range(from,to)),
     fetchAllPages((from, to) =>
       supabase
         .from("categories")
@@ -123,6 +125,7 @@ export async function buildUserBackup(
       budgets,
       budgetItems,
       budget14dayRules,
+      budgetIncomeRules,
       categories,
       transactions,
       recurringTransactions,

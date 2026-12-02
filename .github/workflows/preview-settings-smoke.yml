@@ -1,0 +1,55 @@
+name: Budgetku preview settings browser smoke
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+permissions:
+  contents: read
+  statuses: read
+concurrency:
+  group: budgetku-preview-settings-browser
+  cancel-in-progress: true
+jobs:
+  preview-browser:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.head_ref == 'feat/income-date-budget-cycle' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PREVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      PREVIEW_URL: https://budgetku-git-feat-income-date-budget-cycle-albert-0a1d.vercel.app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Wait for this exact preview build
+        run: |
+          for i in $(seq 1 60); do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$PREVIEW_SHA/status" --jq '[.statuses[] | select(.context=="Vercel")][0].state // "pending"')
+            case "$state" in
+              success) exit 0 ;;
+              failure|error) echo "Vercel preview failed"; exit 1 ;;
+            esac
+            sleep 5
+          done
+          echo "Preview not ready"; exit 1
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install pinned browser test runtime
+        run: npm install --no-save --package-lock=false playwright@1.56.1
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Verify settings in a fresh browser on staging
+        run: node tests/e2e/preview-settings-smoke.mjs
+      - name: Save synthetic UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgetku-settings-preview
+          path: /tmp/budgetku-settings-smoke-*.png
+          if-no-files-found: ignore
