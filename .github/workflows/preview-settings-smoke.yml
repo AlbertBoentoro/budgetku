@@ -12,13 +12,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   preview-browser:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.head_ref == 'feat/income-date-budget-cycle' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.head_ref == 'fix/payday-current-period' && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
       GH_TOKEN: ${{ github.token }}
       PREVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      PREVIEW_URL: https://budgetku-git-feat-income-date-budget-cycle-albert-0a1d.vercel.app
+      PREVIEW_URL: https://budgetku-git-fix-payday-current-period-albert-0a1d.vercel.app
     steps:
       - uses: actions/checkout@v4
         with:
