@@ -115,14 +115,13 @@ export function incomeBudgetRemainingDays(window: BudgetCycleWindow, now: Date =
   return Math.max(0, budgetDaysBetween(start, window.end));
 }
 
-// Payday is a recurring preference, not a future effective-date schedule.
-// Keep stored budget keys and their month offset; recompute the date windows.
+// Effective month marks the first boundary that uses the new payday.
 export interface IncomeRule { effective_month: string; income_day: number; month_offset?: number }
-function latestIncomeRule(rules:readonly IncomeRule[]):IncomeRule|undefined {
-  return [...rules].sort((a,b)=>b.effective_month.localeCompare(a.effective_month))[0];
+function incomeRuleForMonth(month:string,rules:readonly IncomeRule[]):IncomeRule|undefined {
+  return rules.filter(r=>r.effective_month<=month+"-01").sort((a,b)=>b.effective_month.localeCompare(a.effective_month))[0];
 }
-export function incomeDayForMonth(_month:string,rules:readonly IncomeRule[]):number|null {
-  return latestIncomeRule(rules)?.income_day??null;
+export function incomeDayForMonth(month:string,rules:readonly IncomeRule[]):number|null {
+  return incomeRuleForMonth(month,rules)?.income_day??null;
 }
 function shiftIncomeMonth(month:string,offset:number):string {
   return offset===-1?addBudgetDays(month+"-01",-1).slice(0,7):offset===1?cycleMonthBounds(month).end.slice(0,7):month;
@@ -130,7 +129,7 @@ function shiftIncomeMonth(month:string,offset:number):string {
 export function budgetPeriodForMonth(month:string,rules:readonly IncomeRule[]):BudgetCycleWindow {
   const next=shiftIncomeMonth(month,1);
   const boundary=(m:string)=>{
-    const rule=latestIncomeRule(rules);
+    const rule=incomeRuleForMonth(m,rules);
     const date=incomeDateInMonth(shiftIncomeMonth(m,rule?.month_offset??0),rule?.income_day??1);
     return {date,iso:rule?jakartaMidnightISO(date):date+"T00:00:00.000Z"};
   };
@@ -146,12 +145,19 @@ export function activeBudgetPeriodMonth(now:Date,rules:readonly IncomeRule[]):st
 export function nextIncomeRule(day:number,now:Date,rules:readonly IncomeRule[]):IncomeRule {
   if(!isIncomeDay(day)) throw new RangeError("Invalid income day");
   const today=jakartaBudgetDate(now),month=today.slice(0,7);
-  const latest=latestIncomeRule(rules);
-  return {effective_month:latest?.effective_month??month+"-01",income_day:day,
-    month_offset:latest?.month_offset??(incomeDateInMonth(month,day)>today?-1:0)};
+  // First setup keeps the previous calendar start; e.g. Dec 2, payday 8:
+  // Nov 1–Dec 7, then Dec 8–Jan 7. Never reopen October.
+  if(!rules.length)return {effective_month:(incomeDateInMonth(month,day)>today?month:shiftIncomeMonth(month,1))+"-01",income_day:day,month_offset:0};
+  const active=activeBudgetPeriodMonth(now,rules);
+  let next=shiftIncomeMonth(active,1);
+  const offset=incomeRuleForMonth(next,rules)?.month_offset??0;
+  // A later edit cannot move an already-started boundary into the past.
+  if(incomeDateInMonth(shiftIncomeMonth(next,offset),day)<=today)next=shiftIncomeMonth(next,1);
+  return {effective_month:next+"-01",income_day:day,month_offset:offset};
 }
 export function withIncomeRule(rules:readonly IncomeRule[],rule:IncomeRule):IncomeRule[] {
-  return [...rules.filter(r=>r.effective_month!==rule.effective_month),rule].sort((a,b)=>a.effective_month.localeCompare(b.effective_month));
+  // A new choice supersedes only not-yet-started rules.
+  return [...rules.filter(r=>r.effective_month<rule.effective_month),rule].sort((a,b)=>a.effective_month.localeCompare(b.effective_month));
 }
 export function budgetPeriodLabel(window:BudgetCycleWindow):string {
   return formatBudgetDate(window.start)+" – "+formatBudgetDate(addBudgetDays(window.end,-1));

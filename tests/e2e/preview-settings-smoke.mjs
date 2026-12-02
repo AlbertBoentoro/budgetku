@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
-import {incomeBudgetMonthAt,incomeBudgetWindow,budgetPeriodLabel} from "../../lib/budget-cycle.ts";
+import {nextIncomeRule,activeBudgetPeriodMonth,budgetPeriodForMonth,budgetPeriodLabel} from "../../lib/budget-cycle.ts";
 const target=process.env.PREVIEW_URL;
 const expected="https://budgetku-git-fix-payday-current-period-albert-0a1d.vercel.app";
 assert.equal(target,expected,"Only the exact synthetic staging preview is allowed");
@@ -75,8 +75,10 @@ try{
  await page.reload({waitUntil:"domcontentloaded"});
  await day8.waitFor({timeout:30000});
  assert.equal(await day8.getAttribute("aria-pressed"),"true");
- const expectedWindow=budgetPeriodLabel(incomeBudgetWindow(incomeBudgetMonthAt(new Date(),8),8));
- assert.equal(await page.getByText(expectedWindow,{exact:true}).count(),1);
+ const now=new Date();
+ const rules=[nextIncomeRule(8,now,[])];
+ const expectedWindow=budgetPeriodLabel(budgetPeriodForMonth(activeBudgetPeriodMonth(now,rules),rules));
+ await page.getByText(expectedWindow,{exact:true}).waitFor({timeout:30000});
  assert.equal(await page.getByText(/Tanggal gajian baru mulai/).count(),0);
  await page.setViewportSize({width:1280,height:800});
  assert.equal(await picker.locator("button[data-day]").count(),31);
