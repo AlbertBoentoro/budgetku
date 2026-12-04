@@ -35,10 +35,13 @@ test("Gmail transfer is user-selected, owned, distinct-account and category-free
   assert.match(action, /transaction_type: "income" \| "expense" \| "transfer"/);
   assert.match(action, /input\.destination_account_id === input\.account_id/);
   assert.match(action, /ownsActiveAccount\(\s*supabase, user\.id, input\.destination_account_id/);
-  assert.match(action, /destination_account_id: isTransfer \? input\.destination_account_id : null/);
-  assert.match(action, /category_id: isTransfer \? null : input\.category_id/);
-  assert.match(action, /source_reference: importRow\.gmail_message_id/);
-  assert.match(action, /importRow\.status !== "pending"/);
+  assert.match(action, /p_destination_account_id: isTransfer \? input\.destination_account_id \?\? null : null/);
+  assert.match(action, /p_category_id: isTransfer \? null : input\.category_id \?\? null/);
+  assert.match(read("docs/sql/2026-12-gmail-import-atomic.sql"), /'email',draft\.gmail_message_id/);
+  assert.match(action, /\.rpc\("accept_gmail_import_atomic"/);
+  const rpc = read("docs/sql/2026-12-gmail-import-atomic.sql");
+  assert.match(rpc, /draft\.status IS DISTINCT FROM 'pending'/);
+  assert.match(rpc, /WHERE id=p_import_id AND user_id=u FOR UPDATE/);
   assert.match(action, /isValidTransactionIdrAmount\(input\.amount\)/);
 });
 
