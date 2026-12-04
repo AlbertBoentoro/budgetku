@@ -168,6 +168,7 @@ export async function syncGmail(): Promise<ActionResult> {
       sync_cursor: connection.sync_cursor,
     });
   } catch {
+    console.error(JSON.stringify({ event: "budgetku.gmail.sync_error" }));
     return {
       ok: false,
       message: "Sinkronisasi Gmail gagal. Coba lagi sebentar lagi.",
@@ -254,6 +255,7 @@ export async function importDraft(
   });
 
   if (error || !transactionId) {
+    console.error(JSON.stringify({ event: "budgetku.gmail.accept_error" }));
     return {
       ok: false,
       message: error?.code === "P0001" || error?.code === "42501"
