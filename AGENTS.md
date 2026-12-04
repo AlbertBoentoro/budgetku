@@ -8,6 +8,15 @@ For the active Financial Integrity Phase 0 task, automatically read `docs/phase0
 
 All agents (orchestrator, planner, coder, reviewer, report writer) must follow `.kiro/steering/budgetku-workflow.md`. It defines the user's standing approval/scope rules, which actions are routine versus approval-gated, no-rework and single-run verification rules, tool-permission limits, workflow coordination, and reporting expectations. Read it before planning or editing.
 
+
+## Codex delivery workflow
+
+- Use Codex for implementation, debugging, and verification against this repository. Decisions from a planning chat should arrive as a short handoff: desired behavior, acceptance examples, out-of-scope changes, and the relevant link if available. Keep stable project rules here and follow the existing workflow preferences for approval; do not assume a request to implement also authorizes Git or deployment operations.
+- Check the current branch, working tree, and any active work first. Preserve unrelated edits and continue the existing branch when it already owns the task. Otherwise work on one task branch, not `main`. Obtain approval for staging files in Git, committing, pushing, or opening a PR before doing those actions. Approval for a branch/PR is not approval for production.
+- Verify only what the diff affects. For application code, run `npm run lint` and relevant tests via `npm test`; add regression coverage for changed behavior when practical. Run `npm run build` when relevant. For build/config changes, verify the affected build path; for guidance-only diffs, verify links/references and scope without claiming an app test. Record failures and checks you could not run.
+- For an approved app preview, use Vercel Preview with staging Supabase and synthetic data; never use production data or credentials for testing. Follow `docs/testing-login-contract.md`: verify direct entry in a fresh browser with no manual login, dummy dashboard, the changed flow, reload, and runtime errors before calling the preview ready.
+- Report what changed, what passed or remains unverified, and the PR/preview links when available. Stop before merging to `main`, promoting/deploying production, or applying production database changes. Wait for explicit approval for the specific release after preview review. If merging to `main` triggers production, treat that merge as a production deployment.
+
 For UI/design, copy, accessibility, or responsive tasks, read `DESIGN.md` and `antislop.md` before planning or editing. Then read the relevant local skills below. This is a project-local manual installation; skip the upstream first-run install wizard. Explicit user instructions and the authorized task scope take precedence over third-party guidance.
 
 <!-- antislop:start -->
