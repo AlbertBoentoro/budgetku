@@ -862,6 +862,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_gmail_import_atomic: {
+        Args: { p_import_id: string; p_type: string; p_amount: number; p_account_id: string; p_destination_account_id: string | null; p_category_id: string | null; p_date: string; p_description: string | null; p_merchant: string | null }
+        Returns: string
+      }
       reserve_testing_guest_slot: { Args: Record<PropertyKey, never>; Returns: boolean }
       set_budget_income_day: { Args: { p_day: number; p_effective_month: string }; Returns: undefined }
 
