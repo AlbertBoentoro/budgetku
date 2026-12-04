@@ -120,8 +120,8 @@ export function TransactionForm({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   // Reuse across retries. A failed network response cannot cause a second
-  // recurring charge if the first request actually committed on the server.
-  const recurringRequestId = useRef<string | null>(null);
+  // charge if the first request actually committed on the server.
+  const createRequestId = useRef<string | null>(null);
 
   const initialType: string =
     initialValues && isTransactionType(initialValues.transaction_type)
@@ -341,7 +341,7 @@ export function TransactionForm({
     setFrequency("monthly");
     setIndefinite(true);
     setEndDate("");
-    recurringRequestId.current = null;
+    createRequestId.current = null;
     setFieldErrors({});
     setFormError(null);
     setSuccessMessage(null);
@@ -491,7 +491,7 @@ export function TransactionForm({
         description: trimmedDescription.length > 0 ? trimmedDescription : null,
         merchant: trimmedMerchant.length > 0 ? trimmedMerchant : null,
         recurring: useRecurring,
-        idempotency_key: useRecurring ? (recurringRequestId.current ??= crypto.randomUUID()) : undefined,
+        idempotency_key: mode === "create" ? (createRequestId.current ??= crypto.randomUUID()) : undefined,
         frequency: useRecurring ? frequency : null,
         interval_count: useRecurring ? 1 : null,
         recurring_indefinite: useRecurring ? indefinite : undefined,
@@ -516,7 +516,7 @@ export function TransactionForm({
     setFrequency("monthly");
     setIndefinite(true);
     setEndDate("");
-    recurringRequestId.current = null;
+    createRequestId.current = null;
     setShowCategoryCreator(false);
     setNewCategoryName("");
     setCategoryCreateError(null);
