@@ -4,6 +4,8 @@ import { isPublicTestingDemoAllowed } from "@/lib/auth/public-testing-demo";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function proxy(request: NextRequest) {
+  // This exact public asset contains no user data and must work without cookies.
+  if (request.nextUrl.pathname === "/offline.html") return NextResponse.next();
   // The public preview gallery contains only synthetic fixture data and has
   // no database mutations. Production and all other routes retain auth.
   const isDemoRoute = request.nextUrl.pathname === "/testing" ||
