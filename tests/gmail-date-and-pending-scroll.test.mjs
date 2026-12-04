@@ -65,6 +65,9 @@ test("Gmail review retains the full Catat form, safe approval and responsive con
   assert.match(review, /<TransactionForm/);
   assert.match(review, /allowRecurring=\{false\}/);
   assert.match(review, /submitText="Terima dan catat transaksi"/);
-  assert.match(actions, /importRow\.status !== "pending"/);
+  assert.match(actions, /\.rpc\("accept_gmail_import_atomic"/);
+  const rpc = read("docs/sql/2026-12-gmail-import-atomic.sql");
+  assert.match(rpc, /draft\.status IS DISTINCT FROM 'pending'/);
+  assert.match(rpc, /WHERE id=p_import_id AND user_id=u FOR UPDATE/);
   assert.match(actions, /isValidTransactionIdrAmount\(input\.amount\)/);
 });

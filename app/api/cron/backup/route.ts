@@ -36,8 +36,8 @@ export async function GET(request: Request) {
   let supabase: ReturnType<typeof createAdminClient>;
   try {
     supabase = createAdminClient();
-  } catch (error) {
-    console.error("Backup cron is missing Supabase admin configuration.", error);
+  } catch {
+    console.error(JSON.stringify({ event: "budgetku.backup.config_error" }));
     return Response.json(
       { error: "Scheduled backups are not configured." },
       { status: 503, headers: { "Cache-Control": "no-store" } },
@@ -55,7 +55,7 @@ export async function GET(request: Request) {
       perPage: 1000,
     });
     if (error) {
-      console.error("Settings cron could not list accounts:", error.message);
+      console.error(JSON.stringify({ event: "budgetku.backup.list_users_error" }));
       return Response.json(
         { error: "Scheduled backups could not load accounts." },
         { status: 500, headers: { "Cache-Control": "no-store" } },
@@ -98,12 +98,13 @@ export async function GET(request: Request) {
         );
       if (updateError) throw new Error(updateError.message);
       backupsCreated += 1;
-    } catch (error) {
-      console.error("Scheduled backup failed for one account.", error);
+    } catch {
+      console.error(JSON.stringify({ event: "budgetku.backup.account_error" }));
       failures += 1;
     }
   }
 
+  console.info(JSON.stringify({ event: "budgetku.backup.completed", backupsCreated, backupsSkipped, failures }));
   return Response.json(
     { backupsCreated, backupsSkipped, failures },
     { status: failures ? 500 : 200, headers: { "Cache-Control": "no-store" } },

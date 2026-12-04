@@ -127,44 +127,6 @@ async function canUseCategory(
 }
 
 /**
- * Recover a failed second step of Gmail import without inserting again.
- * The unique ledger reference is the authoritative idempotency key.
- * All reads and updates are scoped to the authenticated user.
- */
-async function reconcileExistingEmailTransaction(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string,
-  importId: string,
-  gmailMessageId: string,
-): Promise<"recovered" | "missing" | "failed"> {
-  const { data: transaction, error: lookupError } = await supabase
-    .from("transactions")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("source", "email")
-    .eq("source_reference", gmailMessageId)
-    .maybeSingle();
-
-  if (lookupError) return "failed";
-  if (!transaction) return "missing";
-
-  const { data: linked, error: linkError } = await supabase
-    .from("email_imports")
-    .update({
-      transaction_id: transaction.id,
-      status: "imported",
-      processed_at: new Date().toISOString(),
-    })
-    .eq("id", importId)
-    .eq("user_id", userId)
-    .select("id")
-    .maybeSingle();
-
-  if (linkError || !linked) return "failed";
-  return "recovered";
-}
-
-/**
  * syncGmail — manual "Sync sekarang" trigger (§4.3). Loads the connected
  * connection, runs the sync engine, and returns an honest ActionResult with NO
  * fabricated counts in copy.
@@ -206,6 +168,7 @@ export async function syncGmail(): Promise<ActionResult> {
       sync_cursor: connection.sync_cursor,
     });
   } catch {
+    console.error(JSON.stringify({ event: "budgetku.gmail.sync_error" }));
     return {
       ok: false,
       message: "Sinkronisasi Gmail gagal. Coba lagi sebentar lagi.",
@@ -221,8 +184,7 @@ export async function syncGmail(): Promise<ActionResult> {
 /**
  * importDraft — confirm a reviewed draft into a real transactions row (§4.4).
  * Derives source/source_reference/currency/user_id server-side; runs the shared
- * validate() rules + ownership checks; the idempotency guard rejects an
- * already-imported row (backstop against double transactions until BLOCKER-3).
+ * validate() rules + ownership checks. The atomic RPC is retry-safe.
  */
 export async function importDraft(
   input: ImportDraftInput,
@@ -243,44 +205,6 @@ export async function importDraft(
       message: "Periksa kembali isian formulir.",
       fieldErrors,
     };
-  }
-
-  // Load the import row scoped to the user. Idempotency guard: a missing row,
-  // an already-imported status, or an already-set transaction_id blocks a
-  // second insert.
-  const { data: importRow, error: importError } = await supabase
-    .from("email_imports")
-    .select("id, gmail_message_id, status, transaction_id")
-    .eq("id", input.importId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (importError) {
-    return { ok: false, message: "Gagal memuat email impor. Coba lagi." };
-  }
-  if (
-    !importRow ||
-    importRow.status !== "pending" ||
-    importRow.transaction_id !== null
-  ) {
-    return {
-      ok: false,
-      message: "Draft Gmail sudah diproses atau tidak dapat diterima.",
-    };
-  }
-
-  // If a previous attempt created the ledger row but failed to mark the
-  // email imported, repair the pointer instead of trying a second insert.
-  const preexisting = await reconcileExistingEmailTransaction(
-    supabase, user.id, importRow.id, importRow.gmail_message_id,
-  );
-  if (preexisting === "recovered") {
-    revalidatePath("/settings/gmail");
-    revalidatePath("/transactions");
-    return { ok: true };
-  }
-  if (preexisting === "failed") {
-    return { ok: false, message: "Status transaksi email belum bisa diverifikasi. Coba lagi." };
   }
 
   // Ownership checks exactly as guardTransaction, fail-closed.
@@ -316,74 +240,27 @@ export async function importDraft(
     };
   }
 
-  // Insert the transaction. source/source_reference/currency/user_id are all
-  // derived server-side; source_reference comes from the LOADED row, never input.
-  const { data: created, error: txError } = await supabase
-    .from("transactions")
-    .insert({
-      user_id: user.id,
-      account_id: input.account_id,
-      destination_account_id: isTransfer ? input.destination_account_id : null,
-      category_id: isTransfer ? null : input.category_id,
-      transaction_type: input.transaction_type,
-      amount: input.amount,
-      currency: "IDR",
-      transaction_at: input.transaction_at,
-      description: input.description ?? null,
-      merchant: input.merchant ?? null,
-      source: "email",
-      source_reference: importRow.gmail_message_id,
-    })
-    .select("id")
-    .single();
+  // The database locks the draft and derives ownership and provenance itself.
+  // Recording money and marking the draft imported commit together.
+  const { data: transactionId, error } = await supabase.rpc("accept_gmail_import_atomic", {
+    p_import_id: input.importId,
+    p_type: input.transaction_type,
+    p_amount: input.amount,
+    p_account_id: input.account_id,
+    p_destination_account_id: isTransfer ? input.destination_account_id ?? null : null,
+    p_category_id: isTransfer ? null : input.category_id,
+    p_date: input.transaction_at,
+    p_description: input.description ?? null,
+    p_merchant: input.merchant ?? null,
+  });
 
-  // 23505 = unique violation on transactions(user_id, source, source_reference)
-  // where source = 'email' (docs/sql/2026-10-add-gmail-unique-indexes.sql): a
-  // concurrent import already created this email's transaction. Nothing was
-  // inserted; reuse the idempotency guard's copy above.
-  if (txError?.code === "23505") {
-    // Another request may have inserted the same message while we were
-    // processing; repair the import pointer and report an idempotent success.
-    const recovered = await reconcileExistingEmailTransaction(
-      supabase, user.id, importRow.id, importRow.gmail_message_id,
-    );
-    if (recovered === "recovered") {
-      revalidatePath("/settings/gmail");
-      revalidatePath("/transactions");
-      return { ok: true };
-    }
-    return { ok: false, message: "Transaksi email sudah ada, tetapi statusnya belum tersinkron. Coba lagi." };
-  }
-
-  if (txError || !created) {
+  if (error || !transactionId) {
+    console.error(JSON.stringify({ event: "budgetku.gmail.accept_error" }));
     return {
       ok: false,
-      message: "Transaksi gagal disimpan. Silakan coba lagi.",
-    };
-  }
-
-  // Link the import row to the new transaction.
-  const { error: linkError } = await supabase
-    .from("email_imports")
-    .update({
-      transaction_id: created.id,
-      status: "imported",
-      processed_at: new Date().toISOString(),
-    })
-    .eq("id", importRow.id)
-    .eq("user_id", user.id);
-
-  if (linkError) {
-    // A transient link failure can be repaired without duplicating money.
-    const recovered = await reconcileExistingEmailTransaction(
-      supabase, user.id, importRow.id, importRow.gmail_message_id,
-    );
-    revalidatePath("/settings/gmail");
-    revalidatePath("/transactions");
-    if (recovered === "recovered") return { ok: true };
-    return {
-      ok: false,
-      message: "Transaksi sudah tersimpan, tetapi status email belum berhasil diperbarui. Coba impor ulang untuk memperbaiki status tanpa mencatat uang dua kali.",
+      message: error?.code === "P0001" || error?.code === "42501"
+        ? "Draft Gmail sudah diproses atau tidak dapat diterima."
+        : "Transaksi belum berhasil dikonfirmasi. Coba lagi tanpa mencatat ulang secara manual.",
     };
   }
 
@@ -432,13 +309,17 @@ export async function ignoreImport(importId: string): Promise<ActionResult> {
     return { ok: true };
   }
 
-  const { error: updateError } = await supabase
+  const { data: skipped, error: updateError } = await supabase
     .from("email_imports")
     .update({ status: "skipped", processed_at: new Date().toISOString() })
     .eq("id", importRow.id)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .eq("status", "pending")
+    .is("transaction_id", null)
+    .select("id")
+    .maybeSingle();
 
-  if (updateError) {
+  if (updateError || !skipped) {
     return { ok: false, message: "Gagal mengabaikan email. Coba lagi." };
   }
 

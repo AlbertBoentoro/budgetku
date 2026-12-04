@@ -10,6 +10,7 @@
 // No imports on purpose, so the builders can be unit-tested in plain Node.
 
 export interface TransactionPayloadInput {
+  idempotency_key?: string;
   transaction_type: string;
   amount: number;
   account_id: string;
@@ -49,7 +50,7 @@ export function buildTransactionInsertPayload(
     user_id: userId,
     ...editableFields(input),
     source: "manual",
-    source_reference: null,
+    source_reference: input.idempotency_key ? `manual-request:${input.idempotency_key}` : null,
   };
 }
 

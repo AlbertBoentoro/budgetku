@@ -3,6 +3,9 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
+    "build:turbo": "next build --turbopack",
+    "analyze:turbo": "next experimental-analyze --output",
+    "audit:dependencies": "npm audit --audit-level=high",
     "start": "next start",
     "lint": "eslint .",
     "test": "node --experimental-strip-types --test tests/*.test.mjs"
