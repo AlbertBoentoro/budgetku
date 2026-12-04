@@ -259,6 +259,10 @@ export async function createTransaction(
   const guard = await guardTransaction(supabase, user.id, input);
   if (guard) return guard;
 
+  if (input.idempotency_key && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.idempotency_key)) {
+    return { ok: false, message: "Permintaan tidak valid. Muat ulang formulir." };
+  }
+
   // A checked recurrence used to insert a ledger transaction first, then
   // insert its schedule in a second independent request. If step two failed,
   // retrying the form created duplicate expense/income rows. One database
@@ -311,6 +315,31 @@ export async function createTransaction(
   const { error } = await supabase
     .from("transactions")
     .insert(buildTransactionInsertPayload(user.id, input));
+
+  if (error?.code === "23505" && input.idempotency_key) {
+    const expected = buildTransactionInsertPayload(user.id, input);
+    const { data: existing, error: lookupError } = await supabase
+      .from("transactions")
+      .select("account_id,destination_account_id,category_id,transaction_type,amount,currency,transaction_at,description,merchant")
+      .eq("user_id", user.id)
+      .eq("source", expected.source)
+      .eq("source_reference", expected.source_reference!)
+      .maybeSingle();
+    if (!lookupError && existing &&
+        existing.account_id === expected.account_id &&
+        existing.destination_account_id === expected.destination_account_id &&
+        existing.category_id === expected.category_id &&
+        existing.transaction_type === expected.transaction_type &&
+        Number(existing.amount) === expected.amount &&
+        existing.currency === expected.currency &&
+        existing.transaction_at.slice(0, 10) === expected.transaction_at &&
+        existing.description === expected.description &&
+        existing.merchant === expected.merchant) {
+      revalidatePath("/transactions");
+      return { ok: true };
+    }
+    return { ok: false, message: "Permintaan mungkin sudah tercatat. Periksa riwayat sebelum mencoba lagi." };
+  }
 
   if (error) {
     return {
