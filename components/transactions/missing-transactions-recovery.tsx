@@ -1,5 +1,7 @@
 "use client";
 
+import { useToast } from "@/components/shared/toast-provider";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -92,6 +94,7 @@ function combine(previous: RecoveryCandidate[], next: RecoveryCandidate[]) {
 
 export function MissingTransactionsRecovery() {
   const router = useRouter();
+  const toast = useToast();
   const controllerRef = useRef<AbortController | null>(null);
   const [scanning, setScanning] = useState(true);
   const [completed, setCompleted] = useState(false);
@@ -248,7 +251,8 @@ export function MissingTransactionsRecovery() {
         result.restoredCount !== picked.length) {
         throw new Error("Hasil pemulihan perlu diverifikasi.");
       }
-      // Recovery succeeded; update the inbox without an extra success panel.
+      toast({ tone: "success", message: picked.length + " transaksi berhasil dipulihkan." });
+      // Update the inbox without an extra success panel.
       // A fresh scan removes restored rows and preserves unrelated candidates.
       controllerRef.current?.abort();
       const controller = new AbortController();
@@ -256,7 +260,9 @@ export function MissingTransactionsRecovery() {
       void scan(controller);
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Pemulihan gagal.");
+      const message = cause instanceof Error ? cause.message : "Pemulihan gagal.";
+      setError(message);
+      toast({ tone: "error", message });
     } finally {
       setPending(false);
     }

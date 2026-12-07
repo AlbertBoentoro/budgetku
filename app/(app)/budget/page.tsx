@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { BudgetMonthSwitcher } from "@/components/finance/budget-month-switcher";
 import { BudgetSummary } from "@/components/finance/budget-summary";
 import { BudgetItemList } from "@/components/finance/budget-item-list";
+import { ToastArrival } from "@/components/shared/toast-provider";
 import { loadCycleMonth, combineCycleMonthlyTotals, type CycleMonthData } from "@/lib/budget-cycle-data";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -158,6 +159,7 @@ async function BudgetContent({
 
   return (
     <div className="flex flex-col gap-6">
+      <ToastArrival route="/budget" />
       <BudgetMonthSwitcher monthParam={monthParam} periodLabel={period.rules.length?budgetPeriodLabel(window):undefined} />
       {!period.rules.length&&<p className="-mt-4 text-center text-body-sm text-on-surface-variant">{budgetPeriodLabel(window)}</p>}
 

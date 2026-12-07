@@ -1,5 +1,7 @@
 "use client";
 
+import { useToast } from "@/components/shared/toast-provider";
+
 import { useTransition } from "react";
 import Link from "next/link";
 
@@ -56,14 +58,15 @@ interface AccountRowProps {
 // the isolated actions menu, so opening history never changes account details.
 export function AccountRow({ account, onError }: AccountRowProps) {
   const [isPending, startTransition] = useTransition();
+  const toast = useToast();
   const isNegative = account.balance < 0;
 
-  function run(fn: () => Promise<ActionResult>) {
+  function run(fn: () => Promise<ActionResult>, success: string) {
     startTransition(async () => {
-      const result = await fn();
-      if (!result.ok) {
-        onError(result.message);
-      }
+      onError("");
+      const result = await fn().catch(() => ({ ok: false as const, message: "Hasil tindakan belum dapat dipastikan. Muat ulang sebelum mencoba lagi." }));
+      if (!result.ok) { onError(result.message); toast({ tone: "error", message: result.message }); }
+      else toast({ tone: "success", message: success });
     });
   }
 
@@ -75,7 +78,7 @@ export function AccountRow({ account, onError }: AccountRowProps) {
       `Hapus rekening "${account.name}"? Tindakan ini tidak bisa dibatalkan.`,
     );
     if (!confirmed) return;
-    run(() => deleteAccount(account.id));
+    run(() => deleteAccount(account.id), "Rekening berhasil dihapus.");
   }
 
   return (
@@ -142,7 +145,7 @@ export function AccountRow({ account, onError }: AccountRowProps) {
           </DropdownMenuItem>
           {account.archived ? (
             <DropdownMenuItem
-              onSelect={() => run(() => setAccountArchived(account.id, false))}
+              onSelect={() => run(() => setAccountArchived(account.id, false), "Rekening berhasil diaktifkan kembali.")}
               className="min-h-11"
             >
               <Icon name="unarchive" size={18} />
@@ -150,7 +153,7 @@ export function AccountRow({ account, onError }: AccountRowProps) {
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem
-              onSelect={() => run(() => setAccountArchived(account.id, true))}
+              onSelect={() => run(() => setAccountArchived(account.id, true), "Rekening berhasil diarsipkan.")}
               className="min-h-11"
             >
               <Icon name="archive" size={18} />

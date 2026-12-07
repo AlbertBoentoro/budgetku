@@ -42,7 +42,7 @@ export function GmailSyncBar({
           toast({ tone: "error", message: result.message });
           return;
         }
-        toast({ tone: "success", message: "Sinkronisasi Gmail selesai. Periksa draft sebelum mencatat." });
+        toast({ tone: "success", message: "Sinkronisasi selesai. Periksa draft Gmail sebelum mencatat." });
         router.refresh();
       } catch {
         setError("Gagal menyinkronkan Gmail. Periksa koneksi lalu coba lagi.");
