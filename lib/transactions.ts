@@ -209,7 +209,8 @@ export function buildTransactionListQuery(
   // time that breaks the tie so the most recently added row sorts on top.
   return query
     .order("transaction_at", { ascending: false })
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
 }
 
 // Only the columns the income/expense fold needs, from the generated type.
@@ -280,25 +281,12 @@ export async function computeMonthIncomeExpense(
   return { income, expense };
 }
 
-// `?month=all` lists every month. Without a month param the ledger lists the
-// current month.
+// Both an absent month and `?month=all` list every month.
 export const ALL_MONTHS_PARAM = "all";
 
-// The month the ledger lists ("YYYY-MM"), or null while every month is listed:
-// the `month` filter when set, every month for `?month=all`, otherwise
-// `currentMonth`. The caller passes the current month so one clock read serves
-// the whole page.
-export function resolveListMonth(
-  searchParams: Record<string, string | string[] | undefined>,
-  filters: TransactionFilters,
-  currentMonth: string,
-): string | null {
-  const requestedMonth = firstValue(searchParams.month);
-  if (requestedMonth === ALL_MONTHS_PARAM) return null;
-  // A text search without an explicit month should find older transactions too.
-  // An explicitly chosen month still limits results to that month.
-  if (!requestedMonth && filters.q) return null;
-  return filters.month ?? currentMonth;
+// Only an explicitly selected month narrows the ledger.
+export function resolveListMonth(filters: TransactionFilters): string | null {
+  return filters.month ?? null;
 }
 
 // Whether the user has a transaction in any month, to tell a first-time user
