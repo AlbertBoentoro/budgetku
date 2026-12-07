@@ -96,7 +96,7 @@ interface BudgetSummary {
 async function loadBudgetSummary(
   supabase: DashboardSupabase,
   userId: string,
-  month: string,
+  periodPromise: ReturnType<typeof loadIncomeBudgetPeriod>,
 ): Promise<BudgetSummary> {
   const empty: BudgetSummary = {
     hasBudget: false,
@@ -108,8 +108,8 @@ async function loadBudgetSummary(
   };
 
   try {
-    const period = await loadIncomeBudgetPeriod(supabase,userId);
-    month=period.month;
+    const period = await periodPromise;
+    const month = period.month;
     const budget = await fetchBudgetForMonth(
       supabase,
       userId,
@@ -199,9 +199,9 @@ async function DashboardContent() {
     );
   }
 
-  const month = currentMonthParam();
+  const periodPromise = loadIncomeBudgetPeriod(supabase, user.id);
 
-  // These five reads do not depend on each other, so they run in parallel
+  // Independent reads run in parallel; both summaries share one period lookup
   // (one round trip of waiting instead of five in a row).
   // - accounts: feeds both the grand total (all) and the card row (active).
   // - balances: initial_balance + net of this user's transactions.
@@ -209,7 +209,7 @@ async function DashboardContent() {
   // - budget: current-month budget summary.
   // - recent: the ledger's newest-first ordering, limited to the 4 rows the
   //   dashboard shows (it used to download every transaction).
-  const [accountsResult, balancesResult, monthResult, budget, recentResult] =
+  const [accountsResult, balancesResult, monthResult, budget, recentResult, periodResult] =
     await Promise.all([
       supabase
         .from("accounts")
@@ -217,9 +217,10 @@ async function DashboardContent() {
         .eq("user_id", user.id)
         .order("created_at", { ascending: true }),
       settle(computeAccountBalances(supabase, user.id)),
-      settle(computeMonthIncomeExpense(supabase, user.id, month)),
-      loadBudgetSummary(supabase, user.id, month),
+      settle(periodPromise.then(({ month, window }) => computeMonthIncomeExpense(supabase, user.id, month, window))),
+      loadBudgetSummary(supabase, user.id, periodPromise),
       buildTransactionListQuery(supabase, user.id, {}).limit(4),
+      settle(periodPromise),
     ]);
 
   const { data: accountsData, error: accountsError } = accountsResult;
@@ -255,7 +256,9 @@ async function DashboardContent() {
   const budgetRemaining = budget.remaining;
   const budgetBarPercent = budget.barPercent;
   const budgetIncomplete = budget.incomplete;
+  const month = periodResult.ok ? periodResult.value.month : currentMonthParam();
   const monthLabel = formatMonthLabel(month);
+  const summaryPeriodLabel = periodResult.ok ? budgetPeriodLabel(periodResult.value.window) : undefined;
 
   // A failed fetch degrades to an empty list + a quiet flag.
   const recentIncomplete = Boolean(recentResult.error);
@@ -313,6 +316,7 @@ async function DashboardContent() {
         income={income}
         expense={expense}
         monthIncomplete={monthIncomplete}
+        periodLabel={summaryPeriodLabel}
       />
 
       <BudgetOverviewCard
