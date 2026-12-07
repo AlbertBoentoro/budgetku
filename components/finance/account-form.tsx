@@ -1,4 +1,6 @@
 "use client";
+import { useToast } from "@/components/shared/toast-provider";
+
 
 import { useId, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -36,6 +38,7 @@ type FieldErrors = Partial<
 
 export function AccountForm({ mode, action, initialValues, cancelHref = "/accounts" }: AccountFormProps) {
   const router = useRouter();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
 
   const [name, setName] = useState(initialValues?.name ?? "");
@@ -139,8 +142,9 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
     if (!input) return;
 
     startTransition(async () => {
-      const result = await action(input);
+      const result = await action(input).catch(() => ({ ok: false as const, message: "Hasil penyimpanan belum dapat dipastikan. Muat ulang sebelum mencoba lagi.", fieldErrors: undefined }));
       if (result.ok) {
+        toast({ tone: "success", message: "Rekening berhasil disimpan." });
         router.push("/accounts");
         router.refresh();
         return;
@@ -149,6 +153,7 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
         setFieldErrors(result.fieldErrors as FieldErrors);
       }
       setFormError(result.message);
+      toast({ tone: "error", message: result.message });
     });
   }
 

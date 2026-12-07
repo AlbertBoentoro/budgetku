@@ -1,4 +1,6 @@
 "use client";
+import { useToast } from "@/components/shared/toast-provider";
+
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
@@ -25,6 +27,7 @@ export function GmailSyncBar({
   lastSyncedAt,
 }: GmailSyncBarProps) {
   const router = useRouter();
+  const toast = useToast();
   const [isSyncing, startSync] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -38,12 +41,15 @@ export function GmailSyncBar({
         const result = await syncGmail();
         if (!result.ok) {
           setError(result.message);
+          toast({ tone: "error", message: result.message });
           return;
         }
         setNotice("Sinkronisasi selesai. Periksa draft Gmail sebelum mencatat.");
+        toast({ tone: "success", message: "Sinkronisasi Gmail selesai." });
         router.refresh();
       } catch {
         setError("Gagal menyinkronkan Gmail. Periksa koneksi lalu coba lagi.");
+        toast({ tone: "error", message: "Sinkronisasi Gmail gagal." });
       }
     });
   }

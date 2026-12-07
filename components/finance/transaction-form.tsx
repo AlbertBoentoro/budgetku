@@ -393,6 +393,7 @@ export function TransactionForm({
       const result = await createUserCategory({ name, category_type: direction });
       if (!result.ok) {
         setCategoryCreateError(result.message);
+        toast({ tone: "error", message: result.message });
         return;
       }
       setCreatedCategories((current) =>
@@ -405,8 +406,10 @@ export function TransactionForm({
       setShowCategoryCreator(false);
       setNewCategoryName("");
       closeSelectionScreen();
+      toast({ tone: "success", message: "Kategori berhasil ditambahkan." });
     } catch {
       setCategoryCreateError("Kategori belum tersimpan. Coba lagi.");
+      toast({ tone: "error", message: "Kategori belum tersimpan. Coba lagi." });
     } finally {
       setCategoryCreating(false);
     }
@@ -550,8 +553,8 @@ export function TransactionForm({
         return;
       }
       if (result.ok) {
-        toast({ tone: "success", message: mode === "create" ? "Transaksi berhasil dicatat." : "Perubahan transaksi berhasil disimpan." });
         if (mode === "create") resetAfterSuccessfulCreate();
+        toast({ tone: "success", message: mode === "create" ? "Transaksi berhasil dicatat." : "Perubahan transaksi berhasil disimpan." });
         if (onSuccess) {
           onSuccess();
           router.refresh();

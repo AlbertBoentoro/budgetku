@@ -1,4 +1,6 @@
 "use client";
+import { useToast } from "@/components/shared/toast-provider";
+
 
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -21,6 +23,7 @@ export function NewBudgetForm({
   monthLabel,
 }: NewBudgetFormProps) {
   const router = useRouter();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
   const [notes, setNotes] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -33,13 +36,15 @@ export function NewBudgetForm({
 
     const trimmed = notes.trim();
     startTransition(async () => {
-      const result = await action(trimmed.length > 0 ? trimmed : undefined);
+      const result = await action(trimmed.length > 0 ? trimmed : undefined).catch(() => ({ ok: false as const, message: "Hasil penyimpanan belum dapat dipastikan. Muat ulang sebelum mencoba lagi.", fieldErrors: undefined }));
       if (result.ok) {
+        toast({ tone: "success", message: "Anggaran berhasil dibuat." });
         router.push(`/budget?month=${monthParam}`);
         router.refresh();
         return;
       }
       setFormError(result.message);
+      toast({ tone: "error", message: result.message });
     });
   }
 

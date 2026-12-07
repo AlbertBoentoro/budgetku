@@ -1,4 +1,6 @@
 "use client";
+import { useToast } from "@/components/shared/toast-provider";
+
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -36,6 +38,7 @@ export function SmartRestoreSelector({
   snapshot: string; backupSha256: string; currentSha256: string;
   plan: SmartRestorePreview;
 }) {
+  const toast = useToast();
   const [selected, setSelected] = useState<string[]>([]);
   const [review, setReview] = useState(false);
   const [confirmation, setConfirmation] = useState("");
@@ -84,9 +87,11 @@ export function SmartRestoreSelector({
       }
       setComplete(true);
       setMessage(selected.length + " transaksi berhasil dikembalikan. Data lainnya dipertahankan.");
+      toast({ tone: "success", message: selected.length + " transaksi berhasil dipulihkan." });
       setConfirmation("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Pemulihan gagal.");
+      toast({ tone: "error", message: "Pemulihan belum dapat dikonfirmasi. Periksa transaksi." });
       setReview(false);
       setConfirmation("");
     } finally {

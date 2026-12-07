@@ -1,10 +1,13 @@
 "use client";
+import { useToast } from "@/components/shared/toast-provider";
+
 import {useState,useTransition} from "react";
 import {Button} from "@/components/ui/button";
 import {saveIncomeDay} from "@/app/(app)/settings/income-date/actions";
 import {activeBudgetPeriodMonth,budgetPeriodForMonth,budgetPeriodLabel,nextIncomeRule,withIncomeRule,type IncomeRule} from "@/lib/budget-cycle";
 
 export function IncomeDateForm({rules,nowISO}:{rules:IncomeRule[];nowISO:string}){
+ const toast=useToast();
  const now=new Date(nowISO);
  const [saved,setSaved]=useState(rules);
  const [day,setDay]=useState(rules.at(-1)?.income_day??1);
@@ -21,8 +24,9 @@ export function IncomeDateForm({rules,nowISO}:{rules:IncomeRule[];nowISO:string}
  function save(){
   if(!changed||pending)return;
   startTransition(async()=>{
-   const result=await saveIncomeDay(day,next.effective_month);
+   const result=await saveIncomeDay(day,next.effective_month).catch(()=>({ok:false,message:"Hasil penyimpanan belum dapat dipastikan. Muat ulang pengaturan."}));
    setMessage(result);
+   toast({tone:result.ok?"success":"error",message:result.message});
    if(result.ok)setSaved(proposed);
   });
  }

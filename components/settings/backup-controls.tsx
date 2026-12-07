@@ -1,4 +1,6 @@
 "use client";
+import { useToast } from "@/components/shared/toast-provider";
+
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -13,6 +15,7 @@ export function BackupControls({ hasBackup }: { hasBackup: boolean }) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const router = useRouter();
+  const toast = useToast();
 
   async function createBackup() {
     setPending(true);
@@ -21,14 +24,17 @@ export function BackupControls({ hasBackup }: { hasBackup: boolean }) {
       const response = await fetch("/api/settings/backup", { method: "POST" });
       if (!response.ok) {
         setMessage(await response.text());
+        toast({ tone: "error", message: "Cadangan gagal dibuat." });
         return;
       }
       const result: { message: string } = await response.json();
       setMessage(result.message);
+      toast({ tone: "success", message: result.message });
       window.dispatchEvent(new Event(BACKUP_CREATED_EVENT));
       router.refresh();
     } catch {
       setMessage("Cadangan gagal dibuat karena koneksi terputus.");
+      toast({ tone: "error", message: "Cadangan gagal dibuat karena koneksi terputus." });
     } finally {
       setPending(false);
     }
