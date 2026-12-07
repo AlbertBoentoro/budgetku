@@ -15,8 +15,8 @@ export function IncomeDateForm({rules,nowISO}:{rules:IncomeRule[];nowISO:string}
  const current=budgetPeriodForMonth(active,saved);
  const next=nextIncomeRule(day,now,saved);
  const proposed=withIncomeRule(saved,next);
- const changed=day!==(saved.at(-1)?.income_day??1);
  const first=budgetPeriodForMonth(activeBudgetPeriodMonth(now,proposed),proposed);
+ const changed=day!==(saved.at(-1)?.income_day??1)||first.start!==current.start;
  const upcoming=budgetPeriodForMonth(next.effective_month.slice(0,7),proposed);
  function save(){
   if(!changed||pending)return;
