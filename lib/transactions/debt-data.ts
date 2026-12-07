@@ -8,7 +8,7 @@ export async function loadDebtOverview(supabase:Client,userId:string):Promise<De
  const today=jakartaDate(new Date());
  const rows=await fetchAllPages((from,to)=>supabase.from("transactions").select("id,transaction_type,amount,account_id,merchant,transaction_at,debt_due_date,debt_origin_id").eq("user_id",userId).in("transaction_type",["debt","receivable","debt_payment","receivable_payment"]).order("id").range(from,to));
  const payments=new Map(rows.filter(r=>r.debt_origin_id).map(r=>[r.debt_origin_id,r]));
- const items:DebtItem[]=rows.flatMap(r=>{
+ const items:DebtItem[]=rows.flatMap<DebtItem>(r=>{
   if((r.transaction_type!=="debt"&&r.transaction_type!=="receivable")||!r.debt_due_date)return [];
   const payment=payments.get(r.id);
   return [{id:r.id,kind:r.transaction_type,amount:Number(r.amount),accountId:r.account_id,counterparty:r.merchant??"Pihak terkait",date:r.transaction_at.slice(0,10),dueDate:r.debt_due_date,settled:Boolean(payment),paymentDate:payment?.transaction_at.slice(0,10)??null}];
