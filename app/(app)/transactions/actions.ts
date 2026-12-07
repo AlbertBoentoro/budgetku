@@ -339,14 +339,15 @@ export async function updateTransaction(
   const guard = await guardTransaction(supabase, user.id, input);
   if (guard) return guard;
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("transactions")
     // Provenance and owner stay as stored; see lib/transactions/payload.ts.
     .update(buildTransactionUpdatePayload(input))
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .select("id").maybeSingle();
 
-  if (error) {
+  if (error || !data) {
     return {
       ok: false,
       message: "Perubahan gagal disimpan. Silakan coba lagi.",
@@ -367,13 +368,14 @@ export async function deleteTransaction(id: string): Promise<ActionResult> {
     return { ok: false, message: "Sesi berakhir. Silakan masuk kembali." };
   }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("transactions")
     .delete()
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .select("id").maybeSingle();
 
-  if (error) {
+  if (error || !data) {
     return {
       ok: false,
       message: "Transaksi gagal dihapus. Silakan coba lagi.",

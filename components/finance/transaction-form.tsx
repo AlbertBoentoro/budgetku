@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useToast } from "@/components/shared/toast-provider";
 
 import {
   isTransactionType,
@@ -118,6 +119,7 @@ export function TransactionForm({
   recentTransactions = [],
 }: TransactionFormProps) {
   const router = useRouter();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
   // Reuse across retries. A failed network response cannot cause a second
   // recurring charge if the first request actually committed on the server.
@@ -534,11 +536,21 @@ export function TransactionForm({
 
     const { errors, input } = validateClient();
     setFieldErrors(errors);
-    if (!input) return;
+    if (!input) {
+      toast({ tone: "error", message: "Periksa kembali isian transaksi." });
+      return;
+    }
 
     startTransition(async () => {
-      const result = await action(input);
+      let result: ActionResult;
+      try { result = await action(input); } catch {
+        const message = "Hasil penyimpanan belum dapat dipastikan. Periksa riwayat transaksi sebelum mencoba lagi.";
+        setFormError(message);
+        toast({ tone: "error", message });
+        return;
+      }
       if (result.ok) {
+        toast({ tone: "success", message: mode === "create" ? "Transaksi berhasil dicatat." : "Perubahan transaksi berhasil disimpan." });
         if (mode === "create") resetAfterSuccessfulCreate();
         if (onSuccess) {
           onSuccess();
@@ -565,6 +577,7 @@ export function TransactionForm({
         setFieldErrors(result.fieldErrors as FieldErrors);
       }
       setFormError(result.message);
+      toast({ tone: "error", message: result.message });
     });
   }
 

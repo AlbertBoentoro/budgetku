@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { useToast } from "@/components/shared/toast-provider";
 import {readDeviceReminder,requestDeviceReminder} from "@/components/settings/push-setup";
 
 import {
@@ -22,6 +23,13 @@ export function PreferencesForm({
   stagingPreferenceTest?: boolean;
 }) {
   const [state, action, pending] = useActionState(saveSettings, INITIAL_STATE);
+  const toast = useToast();
+  const lastState = useRef(state);
+  useEffect(() => {
+    if (lastState.current === state) return;
+    lastState.current = state;
+    if (state.message) toast({ tone: state.ok ? "success" : "error", message: state.message });
+  }, [state, toast]);
   const [reminderEnabled, setReminderEnabled] = useState(dailyReminderEnabled);
   const [deviceEnabled,setDeviceEnabled]=useState(false);
   const [devicePending,setDevicePending]=useState(false);
@@ -37,12 +45,18 @@ export function PreferencesForm({
   async function enableDevice(){
     if(devicePending||pending||checking)return;
     setDevicePending(true);setDeviceMessage("");
-    const result=await requestDeviceReminder(reminderConfigured);
-    setDeviceEnabled(result.enabled);
-    setDeviceMessage(result.message);
-    // Preview may save the preference without pretending that delivery works.
-    if(result.enabled||(stagingPreferenceTest&&result.permissionGranted))setReminderEnabled(true);
-    setDevicePending(false);
+    try {
+      const result=await requestDeviceReminder(reminderConfigured);
+      setDeviceEnabled(result.enabled);
+      setDeviceMessage(result.message);
+      const accepted=result.enabled||(stagingPreferenceTest&&result.permissionGranted);
+      if(accepted)setReminderEnabled(true);
+      toast({tone:accepted?"success":"error",message:result.message});
+    } catch {
+      const message="Izin notifikasi gagal diperiksa. Coba lagi.";
+      setDeviceMessage(message);
+      toast({tone:"error",message});
+    } finally { setDevicePending(false); }
   }
   function changeReminder(checked:boolean){
     if(!checked){setReminderEnabled(false);setDeviceMessage("");return;}
