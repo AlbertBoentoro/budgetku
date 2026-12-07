@@ -22,6 +22,7 @@ interface NetBalanceCardProps {
   expense: number;
   // This-month summary could not be loaded; replace the pills with a notice.
   monthIncomplete: boolean;
+  periodLabel?: string;
 }
 
 // Net balance card with a working client-side hide/show toggle. The balance and
@@ -34,6 +35,7 @@ export function NetBalanceCard({
   income,
   expense,
   monthIncomplete,
+  periodLabel,
 }: NetBalanceCardProps) {
   const balanceLength = new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -122,9 +124,13 @@ export function NetBalanceCard({
         </p>
       ) : null}
 
+      {periodLabel ? (
+        <p className="text-label-md text-on-surface-variant">Periode {periodLabel}</p>
+      ) : null}
+
       {monthIncomplete ? (
         <p role="alert" className="text-body-sm text-on-surface-variant">
-          Ringkasan bulan ini belum bisa dimuat. Coba muat ulang.
+          Ringkasan periode ini belum bisa dimuat. Coba muat ulang.
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-2 min-[448px]:grid-cols-2">

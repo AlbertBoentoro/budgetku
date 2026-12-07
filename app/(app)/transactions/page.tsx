@@ -352,16 +352,17 @@ async function TransactionsContent({
   // every month is listed. It reuses the same income/expense math as the
   // dashboard and budget, so the totals line up (transfers excluded). A failed
   // compute degrades to a quiet notice instead of crashing the page.
-  const summaryMonth = listMonth ?? currentMonth;
+  const summaryPeriod = budgetPeriod ?? await loadIncomeBudgetPeriod(supabase, user.id, filters.month && filters.month !== ALL_MONTHS_PARAM ? { month: filters.month } : {}).catch(() => null);
   let monthIncome = 0;
   let monthExpense = 0;
   let monthIncomplete = false;
   try {
+    if (!summaryPeriod) throw new Error("Income period unavailable");
     const summary = await computeMonthIncomeExpense(
       supabase,
       user.id,
-      summaryMonth,
-      budgetPeriod?.window,
+      summaryPeriod.month,
+      summaryPeriod.window,
     );
     monthIncome = summary.income;
     monthExpense = summary.expense;
@@ -407,7 +408,7 @@ async function TransactionsContent({
       <LedgerSummaryPill
         income={monthIncome}
         expense={monthExpense}
-        monthLabel={budgetPeriod?budgetPeriodLabel(budgetPeriod.window):formatMonthLabel(summaryMonth)}
+        monthLabel={summaryPeriod ? budgetPeriodLabel(summaryPeriod.window) : "periode ini"}
         incomplete={monthIncomplete}
       />
 
