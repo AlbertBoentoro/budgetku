@@ -8,7 +8,13 @@ const SEGMENTS = [
   { value: "transfer", label: "Transfer", activeClass: "border-primary text-on-surface bg-primary/10" },
 ] as const;
 
+const DEBT_SEGMENTS = [
+  { value: "debt", label: "Utang", activeClass: "border-income text-income bg-income/10" },
+  { value: "receivable", label: "Piutang", activeClass: "border-expense text-expense bg-expense/10" },
+] as const;
+
 interface TransactionTypeSwitcherProps {
+  allowDebt?: boolean;
   value: string;
   onChange: (next: string) => void;
   labelId: string;
@@ -18,6 +24,7 @@ export function TransactionTypeSwitcher({
   value,
   onChange,
   labelId,
+  allowDebt = false,
 }: TransactionTypeSwitcherProps) {
   return (
     <div
@@ -25,7 +32,7 @@ export function TransactionTypeSwitcher({
       aria-labelledby={labelId}
       className="grid w-full min-w-0 grid-cols-3 gap-1 border-b border-outline-variant"
     >
-      {SEGMENTS.map((segment) => {
+      {(allowDebt ? [...SEGMENTS, ...DEBT_SEGMENTS] : SEGMENTS).map((segment) => {
         const selected = value === segment.value;
         return (
           <button

@@ -388,6 +388,7 @@ async function TransactionsContent({
       ) : null}
 
       {budgetPeriod&&<div className="flex items-center justify-between gap-2 rounded-xl border border-outline-variant p-3 text-body-sm"><span>Periode anggaran: {budgetPeriodLabel(budgetPeriod.window)}</span><Link href={`/budget?month=${budgetPeriod.month}`} className="text-primary underline">Kembali ke Anggaran</Link></div>}
+      <Button asChild variant="outline" className="h-11"><Link href="/transactions/debts">Utang &amp; piutang</Link></Button>
       <TransactionFilters
         accounts={accounts}
         categories={filterCategories}

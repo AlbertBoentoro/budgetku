@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
 import { isTransactionType } from "@/lib/transactions";
+import { isDebtOpeningType, jakartaDate } from "@/lib/transactions/debt-lifecycle";
 import {
   buildTransactionInsertPayload,
   buildTransactionUpdatePayload,
@@ -23,6 +24,7 @@ export interface TransactionFormInput {
   // Recurrence is opt-in from the create form via a checkbox. When `recurring`
   // is true, a recurring_transactions template is created alongside the normal
   // transaction. These fields are ignored on update.
+  debt_due_date?: string;
   recurring?: boolean;
   idempotency_key?: string;
   frequency?: string | null;
@@ -256,6 +258,16 @@ export async function createTransaction(
     return { ok: false, message: "Sesi berakhir. Silakan masuk kembali." };
   }
 
+  if (isDebtOpeningType(input.transaction_type)) {
+    if (!isValidTransactionIdrAmount(input.amount) || !isValidDateString(input.transaction_at) || input.transaction_at > jakartaDate(new Date()) || !input.debt_due_date || !isValidDateString(input.debt_due_date) || input.debt_due_date < input.transaction_at || !input.merchant?.trim() || input.merchant.trim().length > 200 || input.recurring || !input.idempotency_key || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.idempotency_key)) {
+      return { ok: false, message: "Periksa nominal, pihak, dan tanggal jatuh tempo." };
+    }
+    const { error } = await supabase.rpc("create_debt_v1", { p_id: input.idempotency_key, p_kind: input.transaction_type, p_account: input.account_id, p_amount: input.amount, p_date: input.transaction_at, p_due: input.debt_due_date, p_counterparty: input.merchant, p_description: input.description ?? null });
+    if (error) return { ok: false, message: "Utang/piutang belum dapat dicatat. Periksa isian dan coba lagi." };
+    revalidatePath("/transactions"); revalidatePath("/accounts"); revalidatePath("/dashboard");
+    return { ok: true };
+  }
+
   const guard = await guardTransaction(supabase, user.id, input);
   if (guard) return guard;
 
@@ -345,6 +357,7 @@ export async function updateTransaction(
     .update(buildTransactionUpdatePayload(input))
     .eq("id", id)
     .eq("user_id", user.id)
+    .in("transaction_type", ["income", "expense", "transfer"])
     .select("id").maybeSingle();
 
   if (error || !data) {
@@ -373,6 +386,7 @@ export async function deleteTransaction(id: string): Promise<ActionResult> {
     .delete()
     .eq("id", id)
     .eq("user_id", user.id)
+    .in("transaction_type", ["income", "expense", "transfer"])
     .select("id").maybeSingle();
 
   if (error || !data) {

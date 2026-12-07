@@ -1,4 +1,5 @@
 import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
+import { isDebtOpeningType } from "@/lib/transactions/debt-lifecycle";
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -38,6 +39,15 @@ export const TRANSACTION_TYPES = [
   icon: LucideIcon;
 }>;
 
+export const DEBT_TRANSACTION_TYPES = [
+  { value: "debt", label: "Utang", icon: ArrowDownLeft },
+  { value: "receivable", label: "Piutang", icon: ArrowUpRight },
+] as const;
+const SETTLEMENT_TYPES = [
+  { value: "debt_payment", label: "Pelunasan utang", icon: ArrowUpRight },
+  { value: "receivable_payment", label: "Pengembalian piutang", icon: ArrowDownLeft },
+] as const;
+
 export type TransactionType = (typeof TRANSACTION_TYPES)[number]["value"];
 
 export interface TransactionTypeMeta {
@@ -53,7 +63,7 @@ export function isTransactionType(value: string): value is TransactionType {
 // Returns the curated entry, or a safe fallback for unknown/legacy values so an
 // unexpected transaction_type never crashes the list.
 export function getTransactionTypeMeta(value: string): TransactionTypeMeta {
-  const match = TRANSACTION_TYPES.find((t) => t.value === value);
+  const match = [...TRANSACTION_TYPES, ...DEBT_TRANSACTION_TYPES, ...SETTLEMENT_TYPES].find((t) => t.value === value);
   if (match) return match;
   return { value, label: value, icon: ArrowLeftRight };
 }
@@ -131,7 +141,7 @@ export function parseTransactionFilters(
   if (q) filters.q = q;
 
   const type = firstValue(searchParams.type);
-  if (isTransactionType(type)) filters.type = type;
+  if (isTransactionType(type) || isDebtOpeningType(type)) filters.type = type;
 
   const account = firstValue(searchParams.account).toLowerCase();
   if (UUID_PATTERN.test(account)) filters.account = account;
@@ -176,7 +186,9 @@ export function buildTransactionListQuery(
     }
   }
 
-  if (filters.type && isTransactionType(filters.type)) {
+  if (filters.type && isDebtOpeningType(filters.type)) {
+    query = query.in("transaction_type", [filters.type, filters.type + "_payment"]);
+  } else if (filters.type && isTransactionType(filters.type)) {
     query = query.eq("transaction_type", filters.type);
   }
 
@@ -383,8 +395,8 @@ export function groupTransactionsByDay<T extends GroupableTransaction>(
     }
     const amt = Number(row.amount);
     if (Number.isFinite(amt)) {
-      if (row.transaction_type === "income") group.netTotal += amt;
-      else if (row.transaction_type === "expense") group.netTotal -= amt;
+      if (["income","debt","receivable_payment"].includes(row.transaction_type)) group.netTotal += amt;
+      else if (["expense","receivable","debt_payment"].includes(row.transaction_type)) group.netTotal -= amt;
     }
     group.rows.push(row);
   }

@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/shared/toast-provider";
+import { isDebtOpeningType, jakartaDate } from "@/lib/transactions/debt-lifecycle";
 
 import {
   isTransactionType,
@@ -60,6 +61,7 @@ interface TransactionFormProps {
   // Gmail approval reuses this exact responsive form instead of a separate
   // limited form; only the server action differs. Gmail has no recurring API.
   allowRecurring?: boolean;
+  allowDebt?: boolean;
   submitText?: string;
   onSuccess?: () => void;
   onCancel?: () => void;
@@ -74,7 +76,9 @@ type FieldErrors = Partial<
     | "destination_account_id"
     | "transaction_type"
     | "frequency"
-    | "end_date",
+    | "end_date"
+    | "debt_due_date"
+    | "merchant",
     string
   >
 >;
@@ -113,6 +117,7 @@ export function TransactionForm({
   initialValues,
   currentMonth,
   allowRecurring = true,
+  allowDebt = false,
   submitText,
   onSuccess,
   onCancel,
@@ -162,13 +167,17 @@ export function TransactionForm({
     initialValues?.description ?? "",
   );
   const [merchant, setMerchant] = useState(initialValues?.merchant ?? "");
+  const [debtDueDate,setDebtDueDate] = useState("");
+  const debtDueId = useId();
+  const debtRequestId = useRef<string|null>(null);
+  const isDebt = allowDebt && mode==="create" && isDebtOpeningType(transactionType);
 
   // Recurrence is create-only. Monthly is the common default for gajian/tagihan.
   // By default the schedule has no end date (see `indefinite` below); the user
   // can instead pick a Berakhir date. interval_count is fixed at 1 (no interval
   // field).
   const isCreate = mode === "create";
-  const canCreateRecurring = isCreate && allowRecurring;
+  const canCreateRecurring = isCreate && allowRecurring && !isDebt;
   const [recurring, setRecurring] = useState(false);
   const [frequency, setFrequency] = useState<string>("monthly");
   // Indefinite defaults to checked: it preserves today's behaviour (the create
@@ -362,6 +371,7 @@ export function TransactionForm({
   function handleTypeChange(nextType: string) {
     if (categoryCreating) return;
     setTransactionType(nextType);
+    if (isDebtOpeningType(nextType) || isDebt) { setRecurring(false); setDebtDueDate(""); setCategoryId(""); setDestinationAccountId(""); }
     setShowCategoryCreator(false);
     setNewCategoryName("");
     setCategoryCreateError(null);
@@ -441,7 +451,7 @@ export function TransactionForm({
       errors.account_id = "Pilih rekening sumber.";
     }
 
-    if (!isTransactionType(transactionType)) {
+    if (!isTransactionType(transactionType) && !isDebt) {
       errors.transaction_type = "Pilih jenis transaksi yang tersedia.";
     }
 
@@ -460,6 +470,11 @@ export function TransactionForm({
       }
     }
 
+    if (isDebt) {
+      if (!merchant.trim() || merchant.trim().length>200) errors.merchant = "Isi nama pihak yang terkait.";
+      if (!debtDueDate || debtDueDate < transactionAt) errors.debt_due_date = "Pilih tanggal jatuh tempo yang tidak mendahului transaksi.";
+      if (transactionAt > jakartaDate(new Date())) errors.debt_due_date = "Tanggal transaksi tidak boleh setelah hari ini.";
+    }
     if (canCreateRecurring && recurring) {
       if (!frequency) {
         errors.frequency = "Pilih frekuensi yang tersedia.";
@@ -490,13 +505,14 @@ export function TransactionForm({
         transaction_type: transactionType,
         amount,
         account_id: accountId,
-        category_id: isTransfer ? null : categoryId,
+        category_id: isTransfer || isDebt ? null : categoryId,
         destination_account_id: isTransfer ? destinationAccountId : null,
         transaction_at: transactionAt,
         description: trimmedDescription.length > 0 ? trimmedDescription : null,
         merchant: trimmedMerchant.length > 0 ? trimmedMerchant : null,
         recurring: useRecurring,
-        idempotency_key: useRecurring ? (recurringRequestId.current ??= crypto.randomUUID()) : undefined,
+        debt_due_date: isDebt ? debtDueDate : undefined,
+        idempotency_key: isDebt ? (debtRequestId.current ??= crypto.randomUUID()) : useRecurring ? (recurringRequestId.current ??= crypto.randomUUID()) : undefined,
         frequency: useRecurring ? frequency : null,
         interval_count: useRecurring ? 1 : null,
         recurring_indefinite: useRecurring ? indefinite : undefined,
@@ -517,6 +533,8 @@ export function TransactionForm({
     setTransactionAt(todayValue());
     setDescription("");
     setMerchant("");
+    setDebtDueDate("");
+    debtRequestId.current = null;
     setRecurring(false);
     setFrequency("monthly");
     setIndefinite(true);
@@ -601,6 +619,7 @@ export function TransactionForm({
             value={transactionType}
             onChange={handleTypeChange}
             labelId={typeLabelId}
+            allowDebt={allowDebt && isCreate}
           />
           {fieldErrors.transaction_type ? (
             <p role="alert" className="text-body-sm text-expense">
@@ -696,7 +715,7 @@ export function TransactionForm({
           </div>
         </section>
 
-        {isCreate && allowRecurring ? (
+        {isCreate && allowRecurring && !isDebt ? (
           <button
             type="button"
             onClick={() => openSelectionScreen("duplicate")}
@@ -789,7 +808,7 @@ export function TransactionForm({
               ))}
             </TransactionSelect>
           </TransactionFieldRow>
-        ) : (
+        ) : !isDebt ? (
           <TransactionFieldRow
             icon="category"
             labelId={categoryFieldId}
@@ -814,19 +833,23 @@ export function TransactionForm({
               <Icon name="chevron_right" size={22} className="shrink-0 text-on-surface-variant" />
             </button>
           </TransactionFieldRow>
-        )}
+        ) : null}
 
-        <TransactionFieldRow icon="store" htmlFor={merchantId} label="Toko">
+        <TransactionFieldRow icon="store" htmlFor={merchantId} label={isDebt ? (transactionType==="debt"?"Pinjam dari":"Dipinjamkan kepada") : "Toko"} error={fieldErrors.merchant ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.merchant}</p> : null}>
           <Input
             id={merchantId}
             value={merchant}
             onChange={(e) => setMerchant(e.target.value)}
             className="h-11"
-            placeholder="Opsional, misal: Kopi Kenangan"
+            placeholder={isDebt ? "Nama orang atau pihak" : "Opsional, misal: Kopi Kenangan"}
             autoComplete="off"
           />
         </TransactionFieldRow>
 
+        {isDebt && <TransactionFieldRow icon="calendar_month" htmlFor={debtDueId} label={transactionType==="debt"?"Estimasi pembayaran":"Estimasi pengembalian"} error={fieldErrors.debt_due_date ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.debt_due_date}</p> : null}>
+          <Input id={debtDueId} type="date" value={debtDueDate} min={transactionAt} onChange={e=>setDebtDueDate(e.target.value)} className="h-11 w-full min-w-0" aria-invalid={Boolean(fieldErrors.debt_due_date)} />
+          <p className="text-body-sm text-on-surface-variant">Saldo {transactionType==="debt"?"bertambah saat dicatat, berkurang saat dilunasi.":"berkurang saat dicatat, bertambah saat dikembalikan."}</p>
+        </TransactionFieldRow>}
         <TransactionFieldRow
           icon="notes"
           htmlFor={descriptionId}

@@ -9,6 +9,7 @@ import {
   type TransactionRow,
 } from "@/lib/transactions";
 import { currentMonthParam } from "@/lib/budgets";
+import { isDebtLedgerType } from "@/lib/transactions/debt-lifecycle";
 import { AppHeader } from "@/components/layout/app-header";
 import { PageContainer } from "@/components/layout/page-container";
 import {
@@ -78,6 +79,7 @@ async function EditTransactionContent({ params }: EditTransactionPageProps) {
   }
 
   const transaction = data as TransactionRow;
+  if (isDebtLedgerType(transaction.transaction_type)) return <div className="flex flex-col gap-3"><p>Utang dan piutang dikelola di halaman Utang &amp; Piutang agar riwayat pelunasan tetap utuh.</p><Button asChild><Link href="/transactions/debts">Kelola utang &amp; piutang</Link></Button></div>;
 
   const [accounts, incomeCategories, expenseCategories] = await Promise.all([
     fetchActiveAccounts(supabase, user.id),

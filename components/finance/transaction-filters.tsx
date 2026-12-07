@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import {
   ALL_MONTHS_PARAM,
   TRANSACTION_TYPES,
+  DEBT_TRANSACTION_TYPES,
   parseTransactionFilters,
   resolveListMonth,
   type AccountRow,
@@ -130,7 +131,7 @@ export function TransactionFilters({
   // Type chips: "Semua" clears the type; each other chip sets type=value.
   const typeChips = [
     { value: "", label: "Semua" },
-    ...TRANSACTION_TYPES.map((t) => ({ value: t.value, label: t.label })),
+    ...[...TRANSACTION_TYPES,...DEBT_TRANSACTION_TYPES].map((t) => ({ value: t.value, label: t.label })),
   ];
 
   return (
