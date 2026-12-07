@@ -147,12 +147,16 @@ export function nextIncomeRule(day:number,now:Date,rules:readonly IncomeRule[]):
   const today=jakartaBudgetDate(now),month=today.slice(0,7);
   // First setup keeps the previous calendar start; e.g. Dec 2, payday 8:
   // Nov 1–Dec 7, then Dec 8–Jan 7. Never reopen October.
-  if(!rules.length)return {effective_month:(incomeDateInMonth(month,day)>today?month:shiftIncomeMonth(month,1))+"-01",income_day:day,month_offset:0};
+  if(!rules.length)return {effective_month:(incomeDateInMonth(month,day)>=today?month:shiftIncomeMonth(month,1))+"-01",income_day:day,month_offset:0};
   const active=activeBudgetPeriodMonth(now,rules);
+  // Repair a first payday mistakenly scheduled for next month when it is today.
+  // No income-based boundary has started; keep earlier calendar boundaries.
+  if(incomeDateInMonth(month,day)===today && !incomeRuleForMonth(active,rules))
+    return {effective_month:month+"-01",income_day:day,month_offset:0};
   let next=shiftIncomeMonth(active,1);
   const offset=incomeRuleForMonth(next,rules)?.month_offset??0;
-  // A later edit cannot move an already-started boundary into the past.
-  if(incomeDateInMonth(shiftIncomeMonth(next,offset),day)<=today)next=shiftIncomeMonth(next,1);
+  // Today is a valid boundary; never move an already-started boundary into the past.
+  if(incomeDateInMonth(shiftIncomeMonth(next,offset),day)<today)next=shiftIncomeMonth(next,1);
   return {effective_month:next+"-01",income_day:day,month_offset:offset};
 }
 export function withIncomeRule(rules:readonly IncomeRule[],rule:IncomeRule):IncomeRule[] {
