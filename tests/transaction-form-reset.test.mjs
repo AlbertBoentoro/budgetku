@@ -11,7 +11,7 @@ const resetStart = form.indexOf("function resetAfterSuccessfulCreate()");
 const submitStart = form.indexOf("function handleSubmit", resetStart);
 const submitEnd = form.indexOf("const submitLabel", submitStart);
 
-test("successful Catat clears all previous fields to safe defaults", () => {
+test("add another or reopening a completed create clears all fields to safe defaults", () => {
   assert.ok(resetStart >= 0 && submitStart > resetStart);
   const reset = form.slice(resetStart, submitStart);
   const expected = [
@@ -39,20 +39,22 @@ test("successful Catat clears all previous fields to safe defaults", () => {
   }
 });
 
-test("only successful create can clear fields, not failed create or edit", () => {
+test("finished save navigates with intact inputs; only add-another resets immediately", () => {
   assert.ok(submitStart > 0 && submitEnd > submitStart);
   const submit = form.slice(submitStart, submitEnd);
-  assert.match(
-    submit,
-    /if \(result\.ok\)\s*\{\s*if \(mode === "create"\) resetAfterSuccessfulCreate\(\);/,
-  );
-  const successReset = submit.indexOf("resetAfterSuccessfulCreate()");
-  const navigation = submit.indexOf("router.push(");
-  assert.ok(successReset >= 0 && navigation > successReset);
+  assert.match(submit, /if \(result\.ok\)/);
+  assert.match(submit, /if \(addAnother && !onSuccess\)\s*\{\s*resetAfterSuccessfulCreate\(\)/);
+  const exit = submit.slice(submit.indexOf("savedForExit.current = true;"), submit.indexOf("if (result.fieldErrors)"));
+  assert.doesNotMatch(exit, /resetAfterSuccessfulCreate/);
+  assert.match(exit, /toast\(\{ tone: "success", message, afterRoute: "\/transactions" \}\)/);
+  assert.match(exit, /router\.replace\("\/transactions"\)/);
+  assert.match(submit, /if \(busy \|\| savedForExit\.current\) return/);
+  assert.match(form, /useLayoutEffect\(\(\) => \{ resetOnReopen\(\); \}, \[\]\)/);
+  assert.match(form, /if \(mode === "create" && !initialValues\) resetAfterSuccessfulCreate\(\)/);
   const failures = submit.slice(submit.indexOf("if (result.fieldErrors)"));
   assert.doesNotMatch(failures, /resetAfterSuccessfulCreate/);
-  assert.match(failures, /setFieldErrors\(result\.fieldErrors as FieldErrors\)/);
-  assert.match(failures, /setFormError\(result\.message\)/);
+  assert.match(failures, /setFieldErrors\(result.fieldErrors as FieldErrors\)/);
+  assert.match(failures, /setFormError\(result.message\)/);
 });
 
 test("edit mode continues to initialize from existing transaction values", () => {

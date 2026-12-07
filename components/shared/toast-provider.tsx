@@ -2,26 +2,43 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, CircleAlert, X } from "lucide-react";
 
-type ToastInput = { tone: "success" | "error"; message: string };
+type ToastInput = { tone: "success" | "error"; message: string; afterRoute?: string };
 type Toast = ToastInput & { id: number };
 type Notify = (input: ToastInput) => void;
 const ToastContext = createContext<Notify | null>(null);
+const ArrivalContext = createContext<((route: string) => void) | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Toast[]>([]);
   const nextId = useRef(0);
+  const deferred = useRef<{ route: string; toast: Toast; expires: number }[]>([]);
   const dismiss = useCallback((id: number) => setItems(items => items.filter(item => item.id !== id)), []);
   const notify = useCallback<Notify>((input) => {
     if (!input.message.trim()) return;
     const id = ++nextId.current;
-    setItems(items => [...items, { ...input, id }].slice(-5));
+    const toast = { tone: input.tone, message: input.message, id };
+    if (input.afterRoute) {
+      const now = Date.now();
+      deferred.current = [...deferred.current.filter(entry => entry.expires > now), { route: input.afterRoute, toast, expires: now + 120000 }];
+      return;
+    }
+    setItems(items => [...items, toast].slice(-5));
+  }, []);
+  const arrive = useCallback((route: string) => {
+    const now = Date.now();
+    const waiting = deferred.current.filter(entry => entry.expires > now);
+    const ready = waiting.filter(entry => entry.route === route).map(entry => entry.toast);
+    deferred.current = waiting.filter(entry => entry.route !== route);
+    if (ready.length) setItems(items => [...items, ...ready].slice(-5));
   }, []);
   return (
     <ToastContext.Provider value={notify}>
+      <ArrivalContext.Provider value={arrive}>
       {children}
-      <div data-pull-refresh-exclude className="pointer-events-none fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[100] mx-auto flex max-h-[50dvh] max-w-md flex-col gap-2 overflow-y-auto">
+      <div data-toast-viewport data-pull-refresh-exclude className="pointer-events-none fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[100] mx-auto flex max-h-[50dvh] max-w-md flex-col gap-2 overflow-y-auto">
         {items.map(item => <ToastRow key={item.id} item={item} dismiss={dismiss} />)}
       </div>
+      </ArrivalContext.Provider>
     </ToastContext.Provider>
   );
 }
@@ -52,4 +69,11 @@ export function useToast(): Notify {
   const notify = useContext(ToastContext);
   if (!notify) throw new Error("useToast must be inside ToastProvider");
   return notify;
+}
+
+/** Mounted inside resolved page content, not its loading fallback. */
+export function ToastArrival({ route }: { route: string }) {
+  const arrive = useContext(ArrivalContext);
+  useEffect(() => { arrive?.(route); }, [arrive, route]);
+  return null;
 }

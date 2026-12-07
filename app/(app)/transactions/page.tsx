@@ -32,6 +32,7 @@ import { AppHeader } from "@/components/layout/app-header";
 import { PageContainer } from "@/components/layout/page-container";
 import { TransactionFilters } from "@/components/finance/transaction-filters";
 import { TransactionSearch } from "@/components/transactions/transaction-search";
+import { ToastArrival } from "@/components/shared/toast-provider";
 import { TransactionDayGroups } from "@/components/transactions/transaction-day-groups";
 import { LedgerSummaryPill } from "@/components/transactions/ledger-summary-pill";
 import type { TransactionRowView } from "@/components/transactions/transaction-ledger-row";
@@ -243,6 +244,7 @@ async function TransactionsContent({
   if (isFirstRun) {
     return (
       <div className="flex flex-col gap-6">
+        <ToastArrival route="/transactions" />
         {accountNotFound ? <AccountNotFoundNotice /> : null}
         {gmailSyncBar}
         {gmailQueue}
@@ -378,6 +380,7 @@ async function TransactionsContent({
 
   return (
     <div className="flex flex-col gap-6">
+      <ToastArrival route="/transactions" />
       {accountNotFound ? <AccountNotFoundNotice /> : null}
 
       {filterAccount ? (

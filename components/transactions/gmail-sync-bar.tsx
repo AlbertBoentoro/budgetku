@@ -30,12 +30,10 @@ export function GmailSyncBar({
   const toast = useToast();
   const [isSyncing, startSync] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   function handleSync() {
     if (isSyncing) return;
     setError(null);
-    setNotice(null);
     startSync(async () => {
       try {
         const result = await syncGmail();
@@ -44,8 +42,7 @@ export function GmailSyncBar({
           toast({ tone: "error", message: result.message });
           return;
         }
-        setNotice("Sinkronisasi selesai. Periksa draft Gmail sebelum mencatat.");
-        toast({ tone: "success", message: "Sinkronisasi Gmail selesai." });
+        toast({ tone: "success", message: "Sinkronisasi Gmail selesai. Periksa draft sebelum mencatat." });
         router.refresh();
       } catch {
         setError("Gagal menyinkronkan Gmail. Periksa koneksi lalu coba lagi.");
@@ -97,9 +94,6 @@ export function GmailSyncBar({
       </div>
       {error ? (
         <p role="alert" className="text-body-sm text-expense">{error}</p>
-      ) : null}
-      {notice ? (
-        <p role="status" className="text-body-sm text-on-surface-variant">{notice}</p>
       ) : null}
     </section>
   );

@@ -48,7 +48,8 @@ export function PreferencesForm({
     try {
       const result=await requestDeviceReminder(reminderConfigured);
       setDeviceEnabled(result.enabled);
-      setDeviceMessage(result.message);
+      // Keep actionable device limitations as guidance, not duplicate success feedback.
+      setDeviceMessage(result.enabled ? "" : result.message);
       const accepted=result.enabled||(stagingPreferenceTest&&result.permissionGranted);
       if(accepted)setReminderEnabled(true);
       toast({tone:accepted?"success":"error",message:result.message});
@@ -116,19 +117,6 @@ export function PreferencesForm({
           {!reminderEnabled&&savedReminderEnabled&&<p className="text-body-sm text-on-surface-variant">Simpan untuk menghentikan pengingat di semua perangkat.</p>}
         </div>
       </div>
-
-      {state.message && (!state.ok || !hasChanges) ? (
-        <p
-          role={state.ok ? "status" : "alert"}
-          className={
-            state.ok
-              ? "text-body-sm text-primary"
-              : "text-body-sm text-expense"
-          }
-        >
-          {state.message}
-        </p>
-      ) : null}
 
       <Button
         type="submit"

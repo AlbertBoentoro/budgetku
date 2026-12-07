@@ -109,7 +109,7 @@ test("existing Gmail review and edit reuse the form without a duplicate action",
   assert.match(gmail, /initialValues=\{initialValues\}/);
   assert.match(form, /initialValues\?\.description/);
   assert.match(form, /initialValues\?\.merchant/);
-  assert.match(form, /if \(mode === "create"\) resetAfterSuccessfulCreate\(\);/);
+  assert.match(form, /if \(addAnother && !onSuccess\)\s*\{\s*resetAfterSuccessfulCreate\(\)/);
   assert.match(form, /if \(result\.ok\)/);
 });
 

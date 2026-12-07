@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/shared/toast-provider";
 import { isDebtOpeningType, jakartaDate } from "@/lib/transactions/debt-lifecycle";
@@ -55,8 +55,7 @@ interface TransactionFormProps {
   incomeCategories: CategoryRow[];
   expenseCategories: CategoryRow[];
   initialValues?: TransactionFormInitialValues;
-  // The current month ("YYYY-MM") from the server render: the month the
-  // ledger shows by default.
+  // Retained for compatibility with existing callers; the ledger now defaults to all months.
   currentMonth: string;
   // Gmail approval reuses this exact responsive form instead of a separate
   // limited form; only the server action differs. Gmail has no recurring API.
@@ -115,7 +114,6 @@ export function TransactionForm({
   incomeCategories,
   expenseCategories,
   initialValues,
-  currentMonth,
   allowRecurring = true,
   allowDebt = false,
   submitText,
@@ -126,6 +124,9 @@ export function TransactionForm({
   const router = useRouter();
   const toast = useToast();
   const [isPending, startTransition] = useTransition();
+  const [leaving, setLeaving] = useState(false);
+  const savedForExit = useRef(false);
+  const busy = isPending || leaving;
   // Reuse across retries. A failed network response cannot cause a second
   // recurring charge if the first request actually committed on the server.
   const recurringRequestId = useRef<string | null>(null);
@@ -189,7 +190,6 @@ export function TransactionForm({
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [activeScreen, setActiveScreen] = useState<"category" | "duplicate" | null>(null);
   const [duplicateSource, setDuplicateSource] = useState<string | null>(null);
 
@@ -355,7 +355,6 @@ export function TransactionForm({
     recurringRequestId.current = null;
     setFieldErrors({});
     setFormError(null);
-    setSuccessMessage(null);
     setDuplicateSource(original.merchant?.trim() || "Transaksi sebelumnya");
     closeSelectionScreen();
   }
@@ -521,9 +520,8 @@ export function TransactionForm({
     };
   }
 
-  // Next's client-side route cache can reuse this mounted form when Catat is
-  // opened again. Reset ONLY after a confirmed create, never on a failed
-  // request or while editing an existing transaction.
+  // Only reset a confirmed create when staying to record another transaction,
+  // or when a successfully exited form is shown again by the route cache.
   function resetAfterSuccessfulCreate() {
     setTransactionType("expense");
     setAmountInput("0");
@@ -548,12 +546,20 @@ export function TransactionForm({
     setDuplicateSource(null);
   }
 
+  const resetOnReopen = useEffectEvent(() => {
+    if (!savedForExit.current) return;
+    savedForExit.current = false;
+    if (mode === "create" && !initialValues) resetAfterSuccessfulCreate();
+    setLeaving(false);
+  });
+  useLayoutEffect(() => { resetOnReopen(); }, []);
+
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy || savedForExit.current) return;
     const addAnother = mode === "create" && allowRecurring &&
       (e.nativeEvent as SubmitEvent).submitter?.getAttribute("data-add-another") === "true";
     setFormError(null);
-    setSuccessMessage(null);
 
     const { errors, input } = validateClient();
     setFieldErrors(errors);
@@ -571,27 +577,20 @@ export function TransactionForm({
         return;
       }
       if (result.ok) {
-        if (mode === "create") resetAfterSuccessfulCreate();
-        toast({ tone: "success", message: mode === "create" ? "Transaksi berhasil dicatat." : "Perubahan transaksi berhasil disimpan." });
-        if (onSuccess) {
-          onSuccess();
+        const message = mode === "create" ? "Transaksi berhasil dicatat." : "Perubahan transaksi berhasil disimpan.";
+        if (addAnother && !onSuccess) {
+          resetAfterSuccessfulCreate();
+          toast({ tone: "success", message });
           router.refresh();
           return;
         }
-        if (addAnother) {
-          setSuccessMessage("Transaksi tersimpan. Silakan catat transaksi berikutnya.");
-          router.refresh();
-          return;
-        }
-        // The ledger lists one month at a time, so open the month of the saved
-        // transaction; the current month is the ledger's default view.
-        const savedMonth = input.transaction_at.slice(0, 7);
-        router.push(
-          savedMonth === currentMonth || !/^\d{4}-\d{2}$/.test(savedMonth)
-            ? "/transactions"
-            : `/transactions?month=${savedMonth}`,
-        );
-        router.refresh();
+        // Keep the filled form intact while the ledger loads, and prevent a
+        // second submit during exit. The ledger releases the queued toast.
+        savedForExit.current = true;
+        setLeaving(true);
+        toast({ tone: "success", message, afterRoute: "/transactions" });
+        if (onSuccess) onSuccess();
+        else router.replace("/transactions");
         return;
       }
       if (result.fieldErrors) {
@@ -1002,12 +1001,6 @@ export function TransactionForm({
         </div>
       ) : null}
 
-      {successMessage ? (
-        <p role="status" className="rounded-lg border border-income/40 bg-income/10 px-3 py-3 text-body-sm text-on-surface">
-          {successMessage}
-        </p>
-      ) : null}
-
       {formError ? (
         <p
           role="alert"
@@ -1025,25 +1018,25 @@ export function TransactionForm({
               data-add-another="true"
               variant="outline"
               className="min-h-12 whitespace-normal px-2 text-center"
-              disabled={isPending}
+              disabled={busy}
             >
-              {isPending ? "Menyimpan..." : "Simpan & catat lagi"}
+              {busy ? "Menyimpan..." : "Simpan & catat lagi"}
             </Button>
             <Button
               type="submit"
               className="min-h-12 whitespace-normal px-2 text-center"
-              disabled={isPending}
+              disabled={busy}
             >
-              {isPending ? "Menyimpan..." : submitLabel}
+              {busy ? "Menyimpan..." : submitLabel}
             </Button>
           </div>
         ) : (
-          <Button type="submit" className="h-12 w-full" disabled={isPending}>
-            {isPending ? "Menyimpan..." : submitLabel}
+          <Button type="submit" className="h-12 w-full" disabled={busy}>
+            {busy ? "Menyimpan..." : submitLabel}
           </Button>
         )}
         {onCancel ? (
-          <Button type="button" variant="outline" className="h-11 w-full" onClick={onCancel} disabled={isPending}>
+          <Button type="button" variant="outline" className="h-11 w-full" onClick={onCancel} disabled={busy}>
             Batal
           </Button>
         ) : null}
