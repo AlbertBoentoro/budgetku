@@ -60,7 +60,7 @@ export function DebtList({overview}:{overview:DebtOverview}){
   {overview.items.map(item=><article key={item.id} className="flex min-w-0 flex-col gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4">
    <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="break-words font-semibold">{item.counterparty}</p><p className="text-body-sm text-on-surface-variant">{item.kind==="debt"?"Utang":"Piutang"} · {item.settled?"Lunas":item.dueDate<=overview.today?"Jatuh tempo":"Belum lunas"}</p></div><strong className="break-words">{money(item.amount)}</strong></div>
    <p className="text-body-sm text-on-surface-variant">{item.settled&&item.paymentDate?"Lunas "+dateLabel(item.paymentDate):"Jatuh tempo "+dateLabel(item.dueDate)}</p>
-   {!item.settled&&!hidden.includes(item.id)&&<DebtDecision key={item.id+item.dueDate} item={item} accounts={overview.accounts} today={overview.today} onDone={()=>setHidden(previous=>[...previous,item.id])}/>}
+   {!item.settled&&!hidden.includes(item.id+":"+item.dueDate)&&<DebtDecision key={item.id+item.dueDate} item={item} accounts={overview.accounts} today={overview.today} onDone={()=>setHidden(previous=>[...previous,item.id+":"+item.dueDate])}/>}
   </article>)}
  </section>;
 }

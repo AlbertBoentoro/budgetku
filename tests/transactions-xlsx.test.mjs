@@ -47,7 +47,7 @@ test("real XLSX contains the Excel package and numeric amount cells", () => {
   assert.match(files.get("[Content_Types].xml"), /spreadsheetml\.sheet\.main\+xml/);
   assert.match(files.get("xl/workbook.xml"), /sheet name="Transaksi"/);
   const sheet = files.get("xl/worksheets/sheet1.xml");
-  assert.match(sheet, /autoFilter ref="A1:I2"/);
+  assert.match(sheet, /autoFilter ref="A1:K2"/);
   assert.match(sheet, /pane ySplit="1"/);
   assert.match(sheet, /<c r="C2" s="3"><v>165000<\/v><\/c>/);
   assert.match(sheet, /<c r="A2" s="2"><v>46331<\/v><\/c>/);
@@ -70,7 +70,7 @@ test("unsafe spreadsheet-looking text is always literal, never an executable for
 
 test("empty transaction history still exports header-only Excel", () => {
   const sheet = parts(createTransactionXlsx([])).get("xl/worksheets/sheet1.xml");
-  assert.match(sheet, /autoFilter ref="A1:I1"/);
+  assert.match(sheet, /autoFilter ref="A1:K1"/);
   assert.doesNotMatch(sheet, /<row r="2"/);
 });
 
