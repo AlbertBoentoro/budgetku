@@ -29,9 +29,13 @@ export function computeTransactionEffects(
     if (!Number.isFinite(amt)) continue;
     switch (row.transaction_type) {
       case "income":
+      case "debt":
+      case "receivable_payment":
         add(row.account_id, amt);
         break;
       case "expense":
+      case "receivable":
+      case "debt_payment":
         add(row.account_id, -amt);
         break;
       case "transfer":
