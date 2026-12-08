@@ -4,6 +4,8 @@ import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
 import { AppFrame } from "@/components/layout/app-frame";
+import { loadDebtOverview } from "@/lib/transactions/debt-data";
+import { DebtDueReminder } from "@/components/transactions/debt-actions";
 
 // Mirrors the deleted app/protected/page.tsx pattern: the dynamic auth call
 // (reads cookies) must run inside a <Suspense> boundary, otherwise the PPR
@@ -18,7 +20,9 @@ async function AuthGuard({ children }: { children: React.ReactNode }) {
     redirect("/auth/login");
   }
 
-  return <>{children}</>;
+  const uid = data.claims.sub;
+  const overview = typeof uid==="string" ? await loadDebtOverview(supabase,uid).catch(()=>null) : null;
+  return <>{children}{overview && <DebtDueReminder overview={overview}/>}</>;
 }
 
 export default function AppLayout({

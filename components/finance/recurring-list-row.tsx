@@ -1,5 +1,7 @@
 "use client";
 
+import { useToast } from "@/components/shared/toast-provider";
+
 import { useTransition } from "react";
 import Link from "next/link";
 
@@ -54,6 +56,7 @@ interface RecurringListRowProps {
 // the existing user-scoped server actions; nothing here promises auto-posting.
 export function RecurringListRow({ template, onError }: RecurringListRowProps) {
   const [isPending, startTransition] = useTransition();
+  const toast = useToast();
   const meta = getTransactionTypeMeta(template.transaction_type);
   const isTransfer = template.transaction_type === "transfer";
   const isExpense = template.transaction_type === "expense";
@@ -65,19 +68,21 @@ export function RecurringListRow({ template, onError }: RecurringListRowProps) {
   const amountValue = isExpense ? -template.amount : template.amount;
   const amountTone = isIncome ? "income" : isExpense ? "expense" : "default";
 
-  function run(fn: () => Promise<ActionResult>) {
+  function run(fn: () => Promise<ActionResult>, success: string) {
     startTransition(async () => {
-      const result = await fn();
-      if (!result.ok) onError(result.message);
+      onError("");
+      const result = await fn().catch(() => ({ ok: false as const, message: "Hasil tindakan belum dapat dipastikan. Muat ulang sebelum mencoba lagi." }));
+      if (!result.ok) { onError(result.message); toast({ tone: "error", message: result.message }); }
+      else toast({ tone: "success", message: success });
     });
   }
 
   function handleToggleActive(next: boolean) {
-    run(() => setRecurringActive(template.id, next));
+    run(() => setRecurringActive(template.id, next), next ? "Jadwal transaksi berulang diaktifkan." : "Jadwal transaksi berulang dijeda.");
   }
 
   function handleGenerate() {
-    run(() => generateNow(template.id, template.next_due_date));
+    run(() => generateNow(template.id, template.next_due_date), "Transaksi berulang berhasil dicatat.");
   }
 
   function handleDelete() {
@@ -85,7 +90,7 @@ export function RecurringListRow({ template, onError }: RecurringListRowProps) {
       `Hapus "${template.name}"? Transaksi yang sudah tercatat sebelumnya tetap tersimpan.`,
     );
     if (!confirmed) return;
-    run(() => deleteRecurring(template.id));
+    run(() => deleteRecurring(template.id), "Jadwal transaksi berulang berhasil dihapus.");
   }
 
   return (

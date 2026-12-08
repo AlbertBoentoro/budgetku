@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
 import { loadIncomeBudgetPeriod } from "@/lib/income-budget";
 import { budgetPeriodLabel } from "@/lib/budget-cycle";
 import { readGmailPreview } from "@/lib/gmail/preview";
@@ -31,6 +32,7 @@ import { AppHeader } from "@/components/layout/app-header";
 import { PageContainer } from "@/components/layout/page-container";
 import { TransactionFilters } from "@/components/finance/transaction-filters";
 import { TransactionSearch } from "@/components/transactions/transaction-search";
+import { ToastArrival } from "@/components/shared/toast-provider";
 import { TransactionDayGroups } from "@/components/transactions/transaction-day-groups";
 import { LedgerSummaryPill } from "@/components/transactions/ledger-summary-pill";
 import type { TransactionRowView } from "@/components/transactions/transaction-ledger-row";
@@ -137,35 +139,29 @@ async function TransactionsContent({
   const filters = filterAccount ? parsedFilters : withoutAccount(parsedFilters);
   const accountNotFound = accountRequested && !filterAccount;
 
-  // The ledger lists one month: the `month` filter, or the current month when
-  // none is set. `?month=all` lists every month.
+  // All months by default; explicit month filters still narrow the ledger.
   const currentMonth = currentMonthParam();
-  const listMonth = resolveListMonth(resolvedSearchParams, filters, currentMonth);
+  const listMonth = resolveListMonth(filters);
   const budgetMode=resolvedSearchParams.budgetPeriod==="1"&&Boolean(listMonth)&&filters.type==="expense"&&Boolean(filters.category);
   const budgetPeriod=budgetMode?await loadIncomeBudgetPeriod(supabase,user.id,{month:listMonth!}).catch(()=>null):null;
   if(budgetMode&&!budgetPeriod)return <TransactionsError message="Periode anggaran gagal dimuat."/>;
   const monthLabel = budgetPeriod?budgetPeriodLabel(budgetPeriod.window):listMonth ? formatMonthLabel(listMonth) : null;
-  // The month param to keep in links: an explicit month, "all", or none for
-  // the default current month.
+  // Preserve the selected month when navigating.
   const monthParam = listMonth ? filters.month : ALL_MONTHS_PARAM;
   // Search, type, account, and category: the filters besides the month.
   const otherFilters = withoutMonth(filters);
   const hasOtherFilter = Object.keys(otherFilters).length > 0;
 
-  const { data, error } = await buildTransactionListQuery(
-    supabase,
-    user.id,
-    listMonth ? { ...otherFilters, month: listMonth } : otherFilters,
-    budgetPeriod?.window,
-  );
-
-  if (error) {
-    return (
-      <TransactionsError message="Transaksi gagal dimuat. Periksa koneksi lalu coba lagi." />
-    );
+  let transactions: TransactionRow[];
+  try {
+    transactions = await fetchAllPages((from, to) => buildTransactionListQuery(
+      supabase, user.id,
+      listMonth ? { ...otherFilters, month: listMonth } : otherFilters,
+      budgetPeriod?.window,
+    ).range(from, to));
+  } catch {
+    return <TransactionsError message="Transaksi gagal dimuat. Periksa koneksi lalu coba lagi." />;
   }
-
-  const transactions = (data ?? []) as TransactionRow[];
 
   // Audit entries are read separately from transactions: never mix their
   // amounts into the budget, income/expense summary or account balance math.
@@ -248,6 +244,7 @@ async function TransactionsContent({
   if (isFirstRun) {
     return (
       <div className="flex flex-col gap-6">
+        <ToastArrival route="/transactions" />
         {accountNotFound ? <AccountNotFoundNotice /> : null}
         {gmailSyncBar}
         {gmailQueue}
@@ -384,6 +381,7 @@ async function TransactionsContent({
 
   return (
     <div className="flex flex-col gap-6">
+      <ToastArrival route="/transactions" />
       {accountNotFound ? <AccountNotFoundNotice /> : null}
 
       {filterAccount ? (
@@ -394,6 +392,7 @@ async function TransactionsContent({
       ) : null}
 
       {budgetPeriod&&<div className="flex items-center justify-between gap-2 rounded-xl border border-outline-variant p-3 text-body-sm"><span>Periode anggaran: {budgetPeriodLabel(budgetPeriod.window)}</span><Link href={`/budget?month=${budgetPeriod.month}`} className="text-primary underline">Kembali ke Anggaran</Link></div>}
+      <Button asChild variant="outline" className="h-11"><Link href="/transactions/debts">Utang &amp; piutang</Link></Button>
       <TransactionFilters
         accounts={accounts}
         categories={filterCategories}
@@ -515,7 +514,7 @@ function withoutMonth(
 }
 
 // /transactions URL for the given filters. `month` is the month param to set:
-// a "YYYY-MM", "all", or undefined for the default current month.
+// a "YYYY-MM", "all", or undefined for the default all-month view.
 function ledgerHref(filters: TransactionFilterValues, month?: string): string {
   const params = new URLSearchParams();
   if (filters.q) params.set("q", filters.q);

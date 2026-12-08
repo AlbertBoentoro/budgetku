@@ -3,8 +3,12 @@
 export function transactionTypeIconClass(type: string): string {
   switch (type) {
     case "expense":
+    case "receivable":
+    case "debt_payment":
       return "bg-expense/10 text-expense";
     case "income":
+    case "debt":
+    case "receivable_payment":
       return "bg-income/10 text-income";
     case "transfer":
       return "bg-primary/10 text-primary";

@@ -1,5 +1,7 @@
 "use client";
 
+import { useToast } from "@/components/shared/toast-provider";
+
 import { useState, useTransition } from "react";
 import Link from "next/link";
 
@@ -32,6 +34,7 @@ interface BudgetItemRowProps {
 
 export function BudgetItemRow({ item, monthParam, onError }: BudgetItemRowProps) {
   const [isPending, startTransition] = useTransition();
+  const toast = useToast();
   const { usage } = item;
   const label = item.categoryName ?? "Kategori";
   const historyHref = budgetCategoryHistoryHref(item.category_id, monthParam);
@@ -54,10 +57,10 @@ export function BudgetItemRow({ item, monthParam, onError }: BudgetItemRowProps)
     );
     if (!confirmed) return;
     startTransition(async () => {
-      const result: ActionResult = await deleteBudgetItem(item.id);
-      if (!result.ok) {
-        onError(result.message);
-      }
+      onError("");
+      const result: ActionResult = await deleteBudgetItem(item.id).catch(() => ({ ok: false as const, message: "Hasil tindakan belum dapat dipastikan. Muat ulang sebelum mencoba lagi." }));
+      if (!result.ok) { onError(result.message); toast({ tone: "error", message: result.message }); }
+      else toast({ tone: "success", message: "Anggaran berhasil dihapus." });
     });
   }
 
@@ -196,6 +199,7 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
   const defaultCycle=cycles.find(c=>c.window.start<=today&&today<c.window.end)??(cycles.find(c=>c.window.start>today)??cycles[cycles.length-1]);
   const [showHistory,setShowHistory]=useState(false);
   const [pending,startTransition]=useTransition();
+  const toast=useToast();
   const cycle=defaultCycle;
   const isActiveCycle=(c:typeof cycles[number])=>c.window.start<=today&&today<c.window.end;
   // Keep the current cycle even when empty; other cycles only need a history
@@ -212,7 +216,7 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
   const statusColor=status==="over"?"text-expense":status==="at_limit"?"text-orange-700 dark:text-orange-400":status==="near"?"text-amber-700 dark:text-amber-500":"text-income";
   function handleCycleDelete(){
     if(!window.confirm(`Hapus seluruh anggaran 14 hari untuk "${label}", termasuk siklus sebelumnya? Transaksi dan kategori tidak ikut dihapus. Tindakan ini tidak dapat dibatalkan.`))return;
-    startTransition(async()=>{const result=await deleteBudgetCyclesForCategory(rule.category_id);if(!result.ok)onError(result.message);});
+    startTransition(async()=>{onError("");const result=await deleteBudgetCyclesForCategory(rule.category_id).catch(() => ({ ok: false as const, message: "Hasil tindakan belum dapat dipastikan. Muat ulang sebelum mencoba lagi." }));if(!result.ok){onError(result.message);toast({tone:"error",message:result.message});}else toast({tone:"success",message:"Anggaran 14 hari berhasil dihapus."});});
   }
   return <li className="flex flex-col gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-3.5">
     <div className="flex items-start gap-3">

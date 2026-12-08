@@ -1,4 +1,6 @@
 "use client";
+import { useToast } from "@/components/shared/toast-provider";
+
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -11,24 +13,23 @@ import { BACKUP_CREATED_EVENT } from "@/components/settings/backup-events";
 // invisible here but continues through the secured server-only cron endpoint.
 export function BackupControls({ hasBackup }: { hasBackup: boolean }) {
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState("");
   const router = useRouter();
+  const toast = useToast();
 
   async function createBackup() {
     setPending(true);
-    setMessage("");
     try {
       const response = await fetch("/api/settings/backup", { method: "POST" });
       if (!response.ok) {
-        setMessage(await response.text());
+        toast({ tone: "error", message: "Cadangan gagal dibuat. Coba lagi." });
         return;
       }
       const result: { message: string } = await response.json();
-      setMessage(result.message);
+      toast({ tone: "success", message: result.message });
       window.dispatchEvent(new Event(BACKUP_CREATED_EVENT));
       router.refresh();
     } catch {
-      setMessage("Cadangan gagal dibuat karena koneksi terputus.");
+      toast({ tone: "error", message: "Cadangan gagal dibuat karena koneksi terputus." });
     } finally {
       setPending(false);
     }
@@ -52,12 +53,6 @@ export function BackupControls({ hasBackup }: { hasBackup: boolean }) {
           </Button>
         ) : null}
       </div>
-      {message ? (
-        <p role="status"
-          className="text-body-sm text-on-surface-variant" aria-live="polite">
-          {message}
-        </p>
-      ) : null}
     </div>
   );
 }

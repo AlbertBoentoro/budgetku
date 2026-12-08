@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useToast } from "@/components/shared/toast-provider";
+import { isDebtOpeningType, jakartaDate } from "@/lib/transactions/debt-lifecycle";
 
 import {
   isTransactionType,
@@ -53,12 +55,12 @@ interface TransactionFormProps {
   incomeCategories: CategoryRow[];
   expenseCategories: CategoryRow[];
   initialValues?: TransactionFormInitialValues;
-  // The current month ("YYYY-MM") from the server render: the month the
-  // ledger shows by default.
+  // Retained for compatibility with existing callers; the ledger now defaults to all months.
   currentMonth: string;
   // Gmail approval reuses this exact responsive form instead of a separate
   // limited form; only the server action differs. Gmail has no recurring API.
   allowRecurring?: boolean;
+  allowDebt?: boolean;
   submitText?: string;
   onSuccess?: () => void;
   onCancel?: () => void;
@@ -73,7 +75,9 @@ type FieldErrors = Partial<
     | "destination_account_id"
     | "transaction_type"
     | "frequency"
-    | "end_date",
+    | "end_date"
+    | "debt_due_date"
+    | "merchant",
     string
   >
 >;
@@ -110,15 +114,19 @@ export function TransactionForm({
   incomeCategories,
   expenseCategories,
   initialValues,
-  currentMonth,
   allowRecurring = true,
+  allowDebt = false,
   submitText,
   onSuccess,
   onCancel,
   recentTransactions = [],
 }: TransactionFormProps) {
   const router = useRouter();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
+  const [leaving, setLeaving] = useState(false);
+  const savedForExit = useRef(false);
+  const busy = isPending || leaving;
   // Reuse across retries. A failed network response cannot cause a second
   // recurring charge if the first request actually committed on the server.
   const recurringRequestId = useRef<string | null>(null);
@@ -160,13 +168,17 @@ export function TransactionForm({
     initialValues?.description ?? "",
   );
   const [merchant, setMerchant] = useState(initialValues?.merchant ?? "");
+  const [debtDueDate,setDebtDueDate] = useState("");
+  const debtDueId = useId();
+  const debtRequestId = useRef<string|null>(null);
+  const isDebt = allowDebt && mode==="create" && isDebtOpeningType(transactionType);
 
   // Recurrence is create-only. Monthly is the common default for gajian/tagihan.
   // By default the schedule has no end date (see `indefinite` below); the user
   // can instead pick a Berakhir date. interval_count is fixed at 1 (no interval
   // field).
   const isCreate = mode === "create";
-  const canCreateRecurring = isCreate && allowRecurring;
+  const canCreateRecurring = isCreate && allowRecurring && !isDebt;
   const [recurring, setRecurring] = useState(false);
   const [frequency, setFrequency] = useState<string>("monthly");
   // Indefinite defaults to checked: it preserves today's behaviour (the create
@@ -178,7 +190,6 @@ export function TransactionForm({
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [activeScreen, setActiveScreen] = useState<"category" | "duplicate" | null>(null);
   const [duplicateSource, setDuplicateSource] = useState<string | null>(null);
 
@@ -344,7 +355,6 @@ export function TransactionForm({
     recurringRequestId.current = null;
     setFieldErrors({});
     setFormError(null);
-    setSuccessMessage(null);
     setDuplicateSource(original.merchant?.trim() || "Transaksi sebelumnya");
     closeSelectionScreen();
   }
@@ -360,6 +370,7 @@ export function TransactionForm({
   function handleTypeChange(nextType: string) {
     if (categoryCreating) return;
     setTransactionType(nextType);
+    if (isDebtOpeningType(nextType) || isDebt) { setRecurring(false); setDebtDueDate(""); setCategoryId(""); setDestinationAccountId(""); }
     setShowCategoryCreator(false);
     setNewCategoryName("");
     setCategoryCreateError(null);
@@ -391,6 +402,7 @@ export function TransactionForm({
       const result = await createUserCategory({ name, category_type: direction });
       if (!result.ok) {
         setCategoryCreateError(result.message);
+        toast({ tone: "error", message: result.message });
         return;
       }
       setCreatedCategories((current) =>
@@ -403,8 +415,10 @@ export function TransactionForm({
       setShowCategoryCreator(false);
       setNewCategoryName("");
       closeSelectionScreen();
+      toast({ tone: "success", message: "Kategori berhasil ditambahkan." });
     } catch {
       setCategoryCreateError("Kategori belum tersimpan. Coba lagi.");
+      toast({ tone: "error", message: "Kategori belum tersimpan. Coba lagi." });
     } finally {
       setCategoryCreating(false);
     }
@@ -436,7 +450,7 @@ export function TransactionForm({
       errors.account_id = "Pilih rekening sumber.";
     }
 
-    if (!isTransactionType(transactionType)) {
+    if (!isTransactionType(transactionType) && !isDebt) {
       errors.transaction_type = "Pilih jenis transaksi yang tersedia.";
     }
 
@@ -455,6 +469,11 @@ export function TransactionForm({
       }
     }
 
+    if (isDebt) {
+      if (!merchant.trim() || merchant.trim().length>200) errors.merchant = "Isi nama pihak yang terkait.";
+      if (!debtDueDate || debtDueDate < transactionAt) errors.debt_due_date = "Pilih tanggal jatuh tempo yang tidak mendahului transaksi.";
+      if (transactionAt > jakartaDate(new Date())) errors.debt_due_date = "Tanggal transaksi tidak boleh setelah hari ini.";
+    }
     if (canCreateRecurring && recurring) {
       if (!frequency) {
         errors.frequency = "Pilih frekuensi yang tersedia.";
@@ -485,13 +504,14 @@ export function TransactionForm({
         transaction_type: transactionType,
         amount,
         account_id: accountId,
-        category_id: isTransfer ? null : categoryId,
+        category_id: isTransfer || isDebt ? null : categoryId,
         destination_account_id: isTransfer ? destinationAccountId : null,
         transaction_at: transactionAt,
         description: trimmedDescription.length > 0 ? trimmedDescription : null,
         merchant: trimmedMerchant.length > 0 ? trimmedMerchant : null,
         recurring: useRecurring,
-        idempotency_key: useRecurring ? (recurringRequestId.current ??= crypto.randomUUID()) : undefined,
+        debt_due_date: isDebt ? debtDueDate : undefined,
+        idempotency_key: isDebt ? (debtRequestId.current ??= crypto.randomUUID()) : useRecurring ? (recurringRequestId.current ??= crypto.randomUUID()) : undefined,
         frequency: useRecurring ? frequency : null,
         interval_count: useRecurring ? 1 : null,
         recurring_indefinite: useRecurring ? indefinite : undefined,
@@ -500,9 +520,8 @@ export function TransactionForm({
     };
   }
 
-  // Next's client-side route cache can reuse this mounted form when Catat is
-  // opened again. Reset ONLY after a confirmed create, never on a failed
-  // request or while editing an existing transaction.
+  // Only reset a confirmed create when staying to record another transaction,
+  // or when a successfully exited form is shown again by the route cache.
   function resetAfterSuccessfulCreate() {
     setTransactionType("expense");
     setAmountInput("0");
@@ -512,6 +531,8 @@ export function TransactionForm({
     setTransactionAt(todayValue());
     setDescription("");
     setMerchant("");
+    setDebtDueDate("");
+    debtRequestId.current = null;
     setRecurring(false);
     setFrequency("monthly");
     setIndefinite(true);
@@ -525,46 +546,58 @@ export function TransactionForm({
     setDuplicateSource(null);
   }
 
+  const resetOnReopen = useEffectEvent(() => {
+    if (!savedForExit.current) return;
+    savedForExit.current = false;
+    if (mode === "create" && !initialValues) resetAfterSuccessfulCreate();
+    setLeaving(false);
+  });
+  useLayoutEffect(() => { resetOnReopen(); }, []);
+
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy || savedForExit.current) return;
     const addAnother = mode === "create" && allowRecurring &&
       (e.nativeEvent as SubmitEvent).submitter?.getAttribute("data-add-another") === "true";
     setFormError(null);
-    setSuccessMessage(null);
 
     const { errors, input } = validateClient();
     setFieldErrors(errors);
-    if (!input) return;
+    if (!input) {
+      toast({ tone: "error", message: "Periksa kembali isian transaksi." });
+      return;
+    }
 
     startTransition(async () => {
-      const result = await action(input);
+      let result: ActionResult;
+      try { result = await action(input); } catch {
+        const message = "Hasil penyimpanan belum dapat dipastikan. Periksa riwayat transaksi sebelum mencoba lagi.";
+        setFormError(message);
+        toast({ tone: "error", message });
+        return;
+      }
       if (result.ok) {
-        if (mode === "create") resetAfterSuccessfulCreate();
-        if (onSuccess) {
-          onSuccess();
+        const message = mode === "create" ? "Transaksi berhasil dicatat." : "Perubahan transaksi berhasil disimpan.";
+        if (addAnother && !onSuccess) {
+          resetAfterSuccessfulCreate();
+          toast({ tone: "success", message });
           router.refresh();
           return;
         }
-        if (addAnother) {
-          setSuccessMessage("Transaksi tersimpan. Silakan catat transaksi berikutnya.");
-          router.refresh();
-          return;
-        }
-        // The ledger lists one month at a time, so open the month of the saved
-        // transaction; the current month is the ledger's default view.
-        const savedMonth = input.transaction_at.slice(0, 7);
-        router.push(
-          savedMonth === currentMonth || !/^\d{4}-\d{2}$/.test(savedMonth)
-            ? "/transactions"
-            : `/transactions?month=${savedMonth}`,
-        );
-        router.refresh();
+        // Keep the filled form intact while the ledger loads, and prevent a
+        // second submit during exit. The ledger releases the queued toast.
+        savedForExit.current = true;
+        setLeaving(true);
+        toast({ tone: "success", message, afterRoute: "/transactions" });
+        if (onSuccess) onSuccess();
+        else router.replace("/transactions");
         return;
       }
       if (result.fieldErrors) {
         setFieldErrors(result.fieldErrors as FieldErrors);
       }
       setFormError(result.message);
+      toast({ tone: "error", message: result.message });
     });
   }
 
@@ -585,6 +618,7 @@ export function TransactionForm({
             value={transactionType}
             onChange={handleTypeChange}
             labelId={typeLabelId}
+            allowDebt={allowDebt && isCreate}
           />
           {fieldErrors.transaction_type ? (
             <p role="alert" className="text-body-sm text-expense">
@@ -680,7 +714,7 @@ export function TransactionForm({
           </div>
         </section>
 
-        {isCreate && allowRecurring ? (
+        {isCreate && allowRecurring && !isDebt ? (
           <button
             type="button"
             onClick={() => openSelectionScreen("duplicate")}
@@ -773,7 +807,7 @@ export function TransactionForm({
               ))}
             </TransactionSelect>
           </TransactionFieldRow>
-        ) : (
+        ) : !isDebt ? (
           <TransactionFieldRow
             icon="category"
             labelId={categoryFieldId}
@@ -798,19 +832,23 @@ export function TransactionForm({
               <Icon name="chevron_right" size={22} className="shrink-0 text-on-surface-variant" />
             </button>
           </TransactionFieldRow>
-        )}
+        ) : null}
 
-        <TransactionFieldRow icon="store" htmlFor={merchantId} label="Toko">
+        <TransactionFieldRow icon="store" htmlFor={merchantId} label={isDebt ? (transactionType==="debt"?"Pinjam dari":"Dipinjamkan kepada") : "Toko"} error={fieldErrors.merchant ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.merchant}</p> : null}>
           <Input
             id={merchantId}
             value={merchant}
             onChange={(e) => setMerchant(e.target.value)}
             className="h-11"
-            placeholder="Opsional, misal: Kopi Kenangan"
+            placeholder={isDebt ? "Nama orang atau pihak" : "Opsional, misal: Kopi Kenangan"}
             autoComplete="off"
           />
         </TransactionFieldRow>
 
+        {isDebt && <TransactionFieldRow icon="calendar_month" htmlFor={debtDueId} label={transactionType==="debt"?"Estimasi pembayaran":"Estimasi pengembalian"} error={fieldErrors.debt_due_date ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.debt_due_date}</p> : null}>
+          <Input id={debtDueId} type="date" value={debtDueDate} min={transactionAt} onChange={e=>setDebtDueDate(e.target.value)} className="h-11 w-full min-w-0" aria-invalid={Boolean(fieldErrors.debt_due_date)} />
+          <p className="text-body-sm text-on-surface-variant">Saldo {transactionType==="debt"?"bertambah saat dicatat, berkurang saat dilunasi.":"berkurang saat dicatat, bertambah saat dikembalikan."}</p>
+        </TransactionFieldRow>}
         <TransactionFieldRow
           icon="notes"
           htmlFor={descriptionId}
@@ -963,12 +1001,6 @@ export function TransactionForm({
         </div>
       ) : null}
 
-      {successMessage ? (
-        <p role="status" className="rounded-lg border border-income/40 bg-income/10 px-3 py-3 text-body-sm text-on-surface">
-          {successMessage}
-        </p>
-      ) : null}
-
       {formError ? (
         <p
           role="alert"
@@ -986,25 +1018,25 @@ export function TransactionForm({
               data-add-another="true"
               variant="outline"
               className="min-h-12 whitespace-normal px-2 text-center"
-              disabled={isPending}
+              disabled={busy}
             >
-              {isPending ? "Menyimpan..." : "Simpan & catat lagi"}
+              {busy ? "Menyimpan..." : "Simpan & catat lagi"}
             </Button>
             <Button
               type="submit"
               className="min-h-12 whitespace-normal px-2 text-center"
-              disabled={isPending}
+              disabled={busy}
             >
-              {isPending ? "Menyimpan..." : submitLabel}
+              {busy ? "Menyimpan..." : submitLabel}
             </Button>
           </div>
         ) : (
-          <Button type="submit" className="h-12 w-full" disabled={isPending}>
-            {isPending ? "Menyimpan..." : submitLabel}
+          <Button type="submit" className="h-12 w-full" disabled={busy}>
+            {busy ? "Menyimpan..." : submitLabel}
           </Button>
         )}
         {onCancel ? (
-          <Button type="button" variant="outline" className="h-11 w-full" onClick={onCancel} disabled={isPending}>
+          <Button type="button" variant="outline" className="h-11 w-full" onClick={onCancel} disabled={busy}>
             Batal
           </Button>
         ) : null}

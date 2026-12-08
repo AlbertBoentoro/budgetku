@@ -1,5 +1,7 @@
 "use client";
 
+import { useToast } from "@/components/shared/toast-provider";
+
 import { useTransition } from "react";
 import Link from "next/link";
 
@@ -63,6 +65,7 @@ function formatDirection(direction: GmailParsedPreview["direction"]): string {
  */
 export function GmailDraftRow({ draft, onError }: GmailDraftRowProps) {
   const [isPending, startTransition] = useTransition();
+  const toast = useToast();
 
   const received = formatReceived(draft.receivedAt);
   const bcaStructured = previewIsBcaStructured(draft.preview);
@@ -83,8 +86,10 @@ export function GmailDraftRow({ draft, onError }: GmailDraftRowProps) {
 
   function handleIgnore() {
     startTransition(async () => {
-      const result: ActionResult = await ignoreImport(draft.id);
-      if (!result.ok) onError(result.message);
+      onError("");
+      const result: ActionResult = await ignoreImport(draft.id).catch(() => ({ ok: false as const, message: "Hasil tindakan belum dapat dipastikan. Muat ulang sebelum mencoba lagi." }));
+      if (!result.ok) { onError(result.message); toast({ tone: "error", message: result.message }); }
+      else toast({ tone: "success", message: "Draft Gmail berhasil diabaikan." });
     });
   }
 

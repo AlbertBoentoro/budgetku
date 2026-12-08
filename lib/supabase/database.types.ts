@@ -787,6 +787,8 @@ export type Database = {
           amount: number
           category_id: string | null
           created_at: string
+          debt_due_date: string | null
+          debt_origin_id: string | null
           currency: string
           description: string | null
           destination_account_id: string | null
@@ -804,6 +806,8 @@ export type Database = {
           amount: number
           category_id?: string | null
           created_at?: string
+          debt_due_date?: string | null
+          debt_origin_id?: string | null
           currency?: string
           description?: string | null
           destination_account_id?: string | null
@@ -821,6 +825,8 @@ export type Database = {
           amount?: number
           category_id?: string | null
           created_at?: string
+          debt_due_date?: string | null
+          debt_origin_id?: string | null
           currency?: string
           description?: string | null
           destination_account_id?: string | null
@@ -862,6 +868,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_debt_v1: { Args: { p_id: string; p_kind: string; p_account: string; p_amount: number; p_date: string; p_due: string; p_counterparty: string; p_description: string | null }; Returns: string }
+      settle_debt_v1: { Args: { p_origin: string; p_account: string; p_date: string }; Returns: string }
+      reschedule_debt_v1: { Args: { p_origin: string; p_due: string }; Returns: string }
       reserve_testing_guest_slot: { Args: Record<PropertyKey, never>; Returns: boolean }
       set_budget_income_day: { Args: { p_day: number; p_effective_month: string }; Returns: undefined }
 

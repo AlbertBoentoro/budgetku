@@ -1,4 +1,6 @@
 "use client";
+import { useToast } from "@/components/shared/toast-provider";
+
 
 import { useId, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -42,6 +44,7 @@ function todayInputValue(): string {
 
 export function ContributionForm({ goalId, action }: ContributionFormProps) {
   const router = useRouter();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
 
   const [amountInput, setAmountInput] = useState("");
@@ -101,8 +104,9 @@ export function ContributionForm({ goalId, action }: ContributionFormProps) {
     if (!input) return;
 
     startTransition(async () => {
-      const result = await action(input);
+      const result = await action(input).catch(() => ({ ok: false as const, message: "Hasil penyimpanan belum dapat dipastikan. Muat ulang sebelum mencoba lagi.", fieldErrors: undefined }));
       if (result.ok) {
+        toast({ tone: "success", message: "Kontribusi berhasil dicatat." });
         router.push(`/goals/${goalId}`);
         router.refresh();
         return;
@@ -111,6 +115,7 @@ export function ContributionForm({ goalId, action }: ContributionFormProps) {
         setFieldErrors(result.fieldErrors as FieldErrors);
       }
       setFormError(result.message);
+      toast({ tone: "error", message: result.message });
     });
   }
 
