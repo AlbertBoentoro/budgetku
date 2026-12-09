@@ -27,7 +27,7 @@ test("successful Catat clears all previous fields to safe defaults", () => {
     'setFrequency("monthly")',
     'setIndefinite(true)',
     'setEndDate("")',
-    "recurringRequestId.current = null",
+    "createRequestId.current = null",
     'setShowCategoryCreator(false)',
     'setNewCategoryName("")',
     'setCategoryCreateError(null)',
@@ -72,4 +72,9 @@ test("reset retains newly-created categories in options without selecting one", 
   // otherwise router cache could temporarily hide the new category.
   assert.doesNotMatch(reset, /setCreatedCategories\(\[\]\)/);
   assert.match(reset, /setCategoryId\(""/);
+});
+
+ test("manual create keeps the request key across failed submissions", () => {
+  assert.match(form, /idempotency_key: mode === "create" \? \(createRequestId\.current \?\?= crypto\.randomUUID\(\)\)/);
+  assert.doesNotMatch(form.slice(submitStart, submitEnd), /createRequestId\.current = null/);
 });
