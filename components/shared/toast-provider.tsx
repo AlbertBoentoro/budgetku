@@ -2,6 +2,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, CircleAlert, X } from "lucide-react";
 
+const TOAST_DURATION_MS = 5500;
+
 type ToastInput = { tone: "success" | "error"; message: string; afterRoute?: string };
 type Toast = ToastInput & { id: number };
 type Notify = (input: ToastInput) => void;
@@ -44,19 +46,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 function ToastRow({ item, dismiss }: { item: Toast; dismiss: (id: number) => void }) {
-  const [paused, setPaused] = useState(false);
+  // Both outcomes are transient. Inline field validation remains available
+  // after the toast expires. Avoid hover/focus traps on touch devices.
   useEffect(() => {
-    if (item.tone === "error" || paused) return;
-    const timer = window.setTimeout(() => dismiss(item.id), 5500);
+    const timer = window.setTimeout(() => dismiss(item.id), TOAST_DURATION_MS);
     return () => window.clearTimeout(timer);
-  }, [item.id, item.tone, dismiss, paused]);
+  }, [item.id, dismiss]);
   const Glyph = item.tone === "success" ? CheckCircle2 : CircleAlert;
   return (
-    <div className="pointer-events-auto flex min-w-0 items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-3 text-on-surface shadow-sm"
-      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)} onBlurCapture={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false);
-      }}>
+    <div className="pointer-events-auto flex min-w-0 items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-3 text-on-surface shadow-sm">
       <Glyph aria-hidden="true" className={item.tone === "success" ? "size-5 shrink-0 text-income" : "size-5 shrink-0 text-expense"} />
       <div role={item.tone === "error" ? "alert" : "status"} className="min-w-0 flex-1 break-words text-body-sm font-medium">
         <span className="sr-only">{item.tone === "success" ? "Berhasil: " : "Gagal: "}</span>{item.message}

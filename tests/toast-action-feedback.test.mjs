@@ -36,3 +36,15 @@ test("destructive actions and recurring generation report their outcome",()=>{
   assert.match(source,/toast\(\{\s*tone:\s*"error"/,path);
  }
 });
+
+
+test("success and error toasts both expire without touch hover or focus traps",()=>{
+ const source=read("components/shared/toast-provider.tsx");
+ const row=source.slice(source.indexOf("function ToastRow("),source.indexOf("export function useToast"));
+ assert.match(source,/const TOAST_DURATION_MS = 5500;/);
+ assert.match(row,/window\.setTimeout\(\(\) => dismiss\(item\.id\), TOAST_DURATION_MS\)/);
+ assert.match(row,/window\.clearTimeout\(timer\)/);
+ assert.doesNotMatch(row,/if\s*\(item\.tone|setPaused|onMouseEnter|onFocusCapture/);
+ assert.match(row,/aria-label="Tutup notifikasi"/);
+ assert.match(read("components/finance/transaction-form.tsx"),/setFieldErrors\(errors\)/);
+});
