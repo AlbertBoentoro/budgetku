@@ -35,7 +35,7 @@ import {
   TransactionDuplicateScreen,
   type DuplicateTransaction,
 } from "@/components/transactions/transaction-selection-screens";
-import { shiftTransactionDate } from "@/lib/transaction-date-navigation";
+import { isValidTransactionDate, shiftTransactionDate } from "@/lib/transaction-date-navigation";
 
 export interface TransactionFormInitialValues {
   transaction_type: string;
@@ -74,6 +74,7 @@ type FieldErrors = Partial<
     | "category_id"
     | "destination_account_id"
     | "transaction_type"
+    | "transaction_at"
     | "frequency"
     | "end_date"
     | "debt_due_date"
@@ -82,29 +83,14 @@ type FieldErrors = Partial<
   >
 >;
 
-// Today as YYYY-MM-DD in the user's local time, matching the <input type=date>
-// value format so the field defaults to today.
-function todayValue(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-// Normalizes a stored transaction_at (ISO timestamp or date) to the YYYY-MM-DD
-// the date input expects, falling back to today if it cannot be parsed.
+// New manual entries have no date. Existing transactions and Gmail drafts
+// retain their supplied date; an invalid or missing date must be selected.
 function toDateInputValue(value: string | undefined): string {
-  if (!value) return todayValue();
+  if (!value) return "";
+  if (isValidTransactionDate(value)) return value;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    // Already a plain YYYY-MM-DD string.
-    return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : todayValue();
-  }
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  if (Number.isNaN(date.getTime())) return "";
+  return jakartaDate(date);
 }
 
 export function TransactionForm({
@@ -236,6 +222,7 @@ export function TransactionForm({
   const categoryFieldId = useId();
   const destinationFieldId = useId();
   const dateId = useId();
+  const dateErrId = useId();
   const descriptionId = useId();
   const merchantId = useId();
   const amountErrId = useId();
@@ -345,9 +332,8 @@ export function TransactionForm({
     setMerchant(original.merchant ?? "");
     setDescription(original.description ?? "");
 
-    // A duplicate is a NEW manual entry dated today, not a copy of the date,
-    // recurring template, source reference, or transaction id.
-    setTransactionAt(todayValue());
+    // A duplicate is a new manual entry. Require its actual date explicitly.
+    setTransactionAt("");
     setRecurring(false);
     setFrequency("monthly");
     setIndefinite(true);
@@ -426,6 +412,7 @@ export function TransactionForm({
 
   function handleAccountChange(nextAccountId: string) {
     setAccountId(nextAccountId);
+    setFieldErrors(prev => ({ ...prev, account_id: undefined, destination_account_id: undefined }));
     // If the source now equals the destination, clear the destination so the
     // user re-picks a valid target.
     if (nextAccountId === destinationAccountId) {
@@ -444,6 +431,10 @@ export function TransactionForm({
     const amount = parseTransactionAmountInput(amountInput);
     if (!isValidTransactionIdrAmount(amount)) {
       errors.amount = "Nominal harus positif, maksimal Rp1 triliun dan 2 angka desimal.";
+    }
+
+    if (!isValidTransactionDate(transactionAt)) {
+      errors.transaction_at = "Tanggal transaksi wajib diisi dengan tanggal yang valid.";
     }
 
     if (!accountId) {
@@ -528,7 +519,7 @@ export function TransactionForm({
     setAccountId(accounts[0]?.id ?? "");
     setCategoryId("");
     setDestinationAccountId("");
-    setTransactionAt(todayValue());
+    setTransactionAt("");
     setDescription("");
     setMerchant("");
     setDebtDueDate("");
@@ -633,6 +624,7 @@ export function TransactionForm({
             <button
               type="button"
               onClick={() => setTransactionAt((date) => shiftTransactionDate(date, -1))}
+              disabled={!transactionAt || busy}
               aria-label="Tanggal sebelumnya"
               className="flex size-11 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -640,19 +632,23 @@ export function TransactionForm({
             </button>
             <div className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
               <Label htmlFor={dateId} className="text-label-xs text-on-surface-variant">
-                Tanggal transaksi
+                Tanggal transaksi *
               </Label>
               <Input
                 id={dateId}
                 type="date"
                 value={transactionAt}
-                onChange={(event) => setTransactionAt(event.target.value)}
+                required
+                aria-invalid={Boolean(fieldErrors.transaction_at)}
+                aria-describedby={fieldErrors.transaction_at ? dateErrId : undefined}
+                onChange={(event) => { setTransactionAt(event.target.value); setFieldErrors(prev => ({ ...prev, transaction_at: undefined })); }}
                 className="h-10 w-full min-w-0 max-w-[13rem] border-0 bg-transparent px-1 text-center text-body-md font-semibold shadow-none focus-visible:ring-1"
               />
             </div>
             <button
               type="button"
               onClick={() => setTransactionAt((date) => shiftTransactionDate(date, 1))}
+              disabled={!transactionAt || busy}
               aria-label="Tanggal berikutnya"
               className="flex size-11 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -660,6 +656,7 @@ export function TransactionForm({
             </button>
           </div>
 
+          {fieldErrors.transaction_at && <p id={dateErrId} role="alert" className="px-3 pt-2 text-center text-body-sm text-expense">{fieldErrors.transaction_at}</p>}
           <div className="flex min-w-0 flex-col gap-4 px-4 py-7">
             <Label htmlFor={amountId} className="text-center text-label-md text-on-surface-variant">
               {amountLabel}
@@ -772,7 +769,7 @@ export function TransactionForm({
         {isTransfer ? (
           <TransactionFieldRow
             icon="sync_alt"
-            htmlFor={destinationFieldId}
+            labelId={destinationFieldId}
             label="Rekening tujuan"
             error={
               fieldErrors.destination_account_id ? (
@@ -786,26 +783,34 @@ export function TransactionForm({
               ) : null
             }
           >
-            <TransactionSelect
-              id={destinationFieldId}
-              value={destinationAccountId}
-              onChange={(e) => setDestinationAccountId(e.target.value)}
-              aria-invalid={
-                fieldErrors.destination_account_id ? true : undefined
-              }
-              aria-describedby={
-                fieldErrors.destination_account_id
-                  ? destinationErrId
-                  : undefined
-              }
-              >
-              <option value="">Pilih rekening tujuan</option>
-              {destinationOptions.map((account) => (
-                <option key={account.id} value={account.id}>
+          <div
+            role="group"
+            aria-labelledby={destinationFieldId}
+            aria-describedby={fieldErrors.destination_account_id ? destinationErrId : undefined}
+            className="-mx-1 flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain px-1 pb-2 [scrollbar-width:thin]"
+          >
+            {destinationOptions.map((account) => {
+              const selected = destinationAccountId === account.id;
+              return (
+                <button
+                  key={account.id}
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={busy}
+                  onClick={() => { setDestinationAccountId(account.id); setFieldErrors(prev => ({ ...prev, destination_account_id: undefined })); }}
+                  className={`flex min-h-12 shrink-0 items-center gap-2 rounded-full border px-4 text-body-md font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    selected
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container"
+                  }`}
+                >
+                  <Icon name="account_balance_wallet" size={20} />
                   {account.name}
-                </option>
-              ))}
-            </TransactionSelect>
+                </button>
+              );
+            })}
+          </div>
+            {destinationOptions.length === 0 && <p className="text-body-sm text-on-surface-variant">Tambahkan rekening lain untuk melakukan transfer.</p>}
           </TransactionFieldRow>
         ) : !isDebt ? (
           <TransactionFieldRow
@@ -846,7 +851,7 @@ export function TransactionForm({
         </TransactionFieldRow>
 
         {isDebt && <TransactionFieldRow icon="calendar_month" htmlFor={debtDueId} label={transactionType==="debt"?"Estimasi pembayaran":"Estimasi pengembalian"} error={fieldErrors.debt_due_date ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.debt_due_date}</p> : null}>
-          <Input id={debtDueId} type="date" value={debtDueDate} min={transactionAt} onChange={e=>setDebtDueDate(e.target.value)} className="h-11 w-full min-w-0" aria-invalid={Boolean(fieldErrors.debt_due_date)} />
+          <Input id={debtDueId} type="date" required value={debtDueDate} min={transactionAt} onChange={e=>setDebtDueDate(e.target.value)} className="h-11 w-full min-w-0" aria-invalid={Boolean(fieldErrors.debt_due_date)} />
           <p className="text-body-sm text-on-surface-variant">Saldo {transactionType==="debt"?"bertambah saat dicatat, berkurang saat dilunasi.":"berkurang saat dicatat, bertambah saat dikembalikan."}</p>
         </TransactionFieldRow>}
         <TransactionFieldRow

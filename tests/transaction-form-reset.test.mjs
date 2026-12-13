@@ -20,7 +20,7 @@ test("add another or reopening a completed create clears all fields to safe defa
     'setAccountId(accounts[0]?.id ?? "")',
     'setCategoryId("")',
     'setDestinationAccountId("")',
-    'setTransactionAt(todayValue())',
+    'setTransactionAt("")',
     'setDescription("")',
     'setMerchant("")',
     'setRecurring(false)',

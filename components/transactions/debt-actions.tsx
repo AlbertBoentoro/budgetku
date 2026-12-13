@@ -13,13 +13,13 @@ const dateLabel=(date:string)=>new Intl.DateTimeFormat("id-ID",{dateStyle:"long"
 function DebtDecision({item,accounts,today,onDone}:{item:DebtItem;accounts:DebtOverview["accounts"];today:string;onDone:()=>void}){
  const router=useRouter(),toast=useToast(),dateId=useId(),accountField=useId();
  const [decision,setDecision]=useState<"settle"|"reschedule"|null>(null);
- const [date,setDate]=useState(today);
+ const [date,setDate]=useState("");
  const [accountId,setAccountId]=useState(accounts.some(a=>a.id===item.accountId)?item.accountId:accounts[0]?.id??"");
  const [error,setError]=useState("");
  const [pending,start]=useTransition();
  const tomorrow=new Date(today+"T00:00:00Z");tomorrow.setUTCDate(tomorrow.getUTCDate()+1);
  const nextDate=tomorrow.toISOString().slice(0,10);
- function choose(next:"settle"|"reschedule"){setDecision(next);setDate(next==="settle"?today:nextDate);setError("");}
+ function choose(next:"settle"|"reschedule"){setDecision(next);setDate("");setError("");}
  function save(){
   if(!decision||pending)return;
   const valid=decision==="settle"?date>=item.date&&date<=today&&Boolean(accountId):date>today&&date>=item.date;
@@ -39,7 +39,7 @@ function DebtDecision({item,accounts,today,onDone}:{item:DebtItem;accounts:DebtO
   </div>
   {decision&&<div className="flex flex-col gap-2">
    <Label htmlFor={dateId}>{decision==="settle"?"Tanggal pelunasan aktual":"Jatuh tempo berikutnya"}</Label>
-   <Input id={dateId} type="date" min={decision==="settle"?item.date:nextDate} max={decision==="settle"?today:undefined} value={date} onChange={e=>setDate(e.target.value)} disabled={pending} className="h-11 min-w-0"/>
+   <Input id={dateId} type="date" required min={decision==="settle"?item.date:nextDate} max={decision==="settle"?today:undefined} value={date} onChange={e=>setDate(e.target.value)} disabled={pending} className="h-11 min-w-0"/>
    {decision==="settle"&&<><Label htmlFor={accountField}>Rekening aktual</Label><select id={accountField} value={accountId} onChange={e=>setAccountId(e.target.value)} disabled={pending} className="h-11 min-w-0 rounded-md border border-input bg-background px-3">{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><p className="text-body-sm text-on-surface-variant">Saldo akan {item.kind==="debt"?"berkurang":"bertambah"} {money(item.amount)}.</p></>}
    {decision==="reschedule"&&<p className="text-body-sm text-on-surface-variant">Saldo tidak berubah.</p>}
    <Button type="button" disabled={pending||!date||(decision==="settle"&&!accountId)} onClick={save}>{pending?"Menyimpan...":decision==="settle"?"Konfirmasi pelunasan":"Simpan tanggal"}</Button>
