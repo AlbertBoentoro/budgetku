@@ -2,6 +2,7 @@ import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
 import type { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
 import { monthRange, shiftMonthParam } from "@/lib/budgets";
+import { budgetPeriodForMonth, type IncomeRule } from "@/lib/budget-cycle";
 
 // The Supabase server client is created per-request; helpers accept the awaited
 // client so callers stay in control of auth/session handling.
@@ -52,8 +53,8 @@ function shortMonthLabel(monthParam: string): string {
  * under UNCATEGORIZED_KEY.
  *
  * Definition: sum of transactions.amount where user_id = current user,
- * transaction_type = 'expense', and transaction_at in [first of month, first
- * of next month) UTC. Income and transfers are intentionally excluded: this
+ * transaction_type = 'expense', and transaction_at in the supplied period
+ * (or the calendar month by default). Income and transfers are intentionally excluded: this
  * answers "where did my expense money go this month?".
  *
  * This is a sibling of computeCategorySpending in lib/budgets (same window math
@@ -73,8 +74,9 @@ export async function computeExpenseByCategory(
   supabase: ServerSupabaseClient,
   userId: string,
   monthParam: string,
+  period?: { startISO: string; endISO: string },
 ): Promise<Map<string, number>> {
-  const { startISO, endISO } = monthRange(monthParam);
+  const { startISO, endISO } = period ?? monthRange(monthParam);
 
   const data = await fetchAllPages((from, to) => supabase
     .from("transactions")
@@ -102,14 +104,14 @@ export async function computeExpenseByCategory(
  * (and including) monthParam, oldest first.
  *
  * Definition: one query over the full span
- * [monthRange(oldest).startISO, monthRange(monthParam).endISO), bucketed by the
- * row's "YYYY-MM" (derived from transaction_at), summing income into `income`
+ * [oldest period start, selected period end), bucketed by each payday window,
+ * summing income into `income`
  * and expense into `expense`. Transfers (and any unknown type) are excluded,
  * matching computeMonthIncomeExpense. Months with no rows return zeros so the
  * trend is honest (a gap is a real zero, not a missing bar).
  *
- * The month windows reuse monthRange + shiftMonthParam from lib/budgets so the
- * buckets line up exactly with the ledger month used everywhere else.
+ * The windows reuse budgetPeriodForMonth, including legacy calendar periods,
+ * to match the selected budget and summary boundaries.
  *
  * Security/precision: same contract as computeExpenseByCategory above.
  */
@@ -118,21 +120,23 @@ export async function computeMonthlyTrend(
   userId: string,
   monthParam: string,
   months = 6,
+  rules: readonly IncomeRule[] = [],
 ): Promise<MonthlyTrendPoint[]> {
   const span = Math.max(1, Math.floor(months));
 
   // Oldest included month is (span - 1) months before the selected month.
   const oldestParam = shiftMonthParam(monthParam, -(span - 1));
-  const startISO = monthRange(oldestParam).startISO;
-  const endISO = monthRange(monthParam).endISO;
+  const startISO = budgetPeriodForMonth(oldestParam, rules).startISO;
+  const endISO = budgetPeriodForMonth(monthParam, rules).endISO;
 
   // Pre-seed the buckets oldest -> newest so a month with no rows is a real zero
   // rather than an omitted point.
   const points: MonthlyTrendPoint[] = [];
-  const indexByMonth = new Map<string, number>();
+  const windows: Array<{ start: number; end: number }> = [];
   for (let i = 0; i < span; i++) {
     const m = shiftMonthParam(oldestParam, i);
-    indexByMonth.set(m, points.length);
+    const window = budgetPeriodForMonth(m, rules);
+    windows.push({ start: Date.parse(window.startISO), end: Date.parse(window.endISO) });
     points.push({ month: m, label: shortMonthLabel(m), income: 0, expense: 0 });
   }
 
@@ -148,10 +152,10 @@ export async function computeMonthlyTrend(
   for (const row of (data ?? []) as TrendRow[]) {
     const amt = Number(row.amount);
     if (!Number.isFinite(amt)) continue;
-    // transaction_at is an ISO/date string; its leading "YYYY-MM" is the bucket.
-    const key = row.transaction_at.slice(0, 7);
-    const index = indexByMonth.get(key);
-    if (index === undefined) continue;
+    // Use exclusive period boundaries, not the timestamp’s calendar month.
+    const timestamp = Date.parse(row.transaction_at);
+    const index = windows.findIndex(({ start, end }) => timestamp >= start && timestamp < end);
+    if (index < 0) continue;
     if (row.transaction_type === "income") points[index].income += amt;
     else if (row.transaction_type === "expense") points[index].expense += amt;
   }

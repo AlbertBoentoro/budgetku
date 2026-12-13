@@ -29,13 +29,13 @@ export function LedgerSummaryPill({
           Ringkasan {monthLabel}
         </span>
         <span className="text-label-md text-on-surface-variant">
-          Total sepanjang bulan, bukan hasil filter.
+          Total sepanjang periode, bukan hasil filter.
         </span>
       </div>
 
       {incomplete ? (
         <p role="alert" className="text-body-sm text-on-surface-variant">
-          Ringkasan bulan ini belum bisa dimuat. Coba muat ulang.
+          Ringkasan periode ini belum bisa dimuat. Coba muat ulang.
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-2 min-[448px]:grid-cols-2">

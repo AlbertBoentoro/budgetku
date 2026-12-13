@@ -11,8 +11,6 @@ import {
   computeItemUsage,
   fetchBudgetForMonth,
   fetchBudgetItems,
-  formatMonthLabel,
-  resolveMonthParam,
   toMonthStorage,
   type BudgetItemView,
   type CategoryRow,
@@ -81,8 +79,6 @@ async function ReportsContent({
   await connection();
 
   const resolvedSearchParams = await searchParams;
-  const monthParam = resolveMonthParam(resolvedSearchParams);
-  const monthLabel = formatMonthLabel(monthParam);
 
   const supabase = await createClient();
   const {
@@ -97,12 +93,17 @@ async function ReportsContent({
     );
   }
 
-  // --- (a) Top-line summary (income / expense / net) for the month. ---
+  const period = await loadIncomeBudgetPeriod(supabase, user.id, resolvedSearchParams).catch(() => null);
+  if (!period) return <ReportsError message="Periode laporan gagal dimuat. Coba muat ulang." />;
+  const monthParam = period.month;
+  const monthLabel = budgetPeriodLabel(period.window);
+
+  // --- (a) Top-line summary (income / expense / net) for the selected period. ---
   let income = 0;
   let expense = 0;
   let summaryIncomplete = false;
   try {
-    const summary = await computeMonthIncomeExpense(supabase, user.id, monthParam);
+    const summary = await computeMonthIncomeExpense(supabase, user.id, monthParam, period.window);
     income = summary.income;
     expense = summary.expense;
   } catch {
@@ -118,6 +119,7 @@ async function ReportsContent({
       supabase,
       user.id,
       monthParam,
+      period.window,
     );
 
     // Resolve names for the real category ids in one scoped lookup (own +
@@ -162,7 +164,7 @@ async function ReportsContent({
   let trend: MonthlyTrendPoint[] = [];
   let trendIncomplete = false;
   try {
-    trend = await computeMonthlyTrend(supabase, user.id, monthParam, TREND_MONTHS);
+    trend = await computeMonthlyTrend(supabase, user.id, monthParam, TREND_MONTHS, period.rules);
   } catch {
     trendIncomplete = true;
   }
@@ -171,12 +173,8 @@ async function ReportsContent({
   // --- (d) Budget vs actual for the selected month (if a budget exists). ---
   let budgetRows: BudgetVsActualRow[] = [];
   let budgetExists = false;
-  let budgetPeriodLabelText=monthLabel;
-  const period=await loadIncomeBudgetPeriod(supabase,user.id,{month:monthParam}).catch(()=>null);
   let budgetIncomplete = false;
   try {
-    if(!period) throw new Error("Budget period unavailable");
-    budgetPeriodLabelText=budgetPeriodLabel(period.window);
     const budget = await fetchBudgetForMonth(
       supabase,
       user.id,
@@ -238,7 +236,6 @@ async function ReportsContent({
   }
 
   try {
-    if(!period) throw new Error("Budget period unavailable");
     const cycleData=await loadCycleMonth(supabase,user.id,monthParam,period.window);
     if(cycleData.monthlyRows.length) budgetExists=true;
     for(const row of cycleData.monthlyRows) {
@@ -249,7 +246,7 @@ async function ReportsContent({
 
   return (
     <div className="flex flex-col gap-6">
-      <BudgetMonthSwitcher monthParam={monthParam} />
+      <BudgetMonthSwitcher monthParam={monthParam} periodLabel={monthLabel} />
 
       {/* (a) Top-line summary: the month's Selisih is the focal figure. */}
       <ReportSummaryCard
@@ -270,7 +267,7 @@ async function ReportsContent({
           <ReportEmptyState
             glyph="pie_chart"
             title="Belum ada pengeluaran untuk periode ini"
-            description="Catat pengeluaran bulan ini untuk melihat rinciannya di sini."
+            description="Catat pengeluaran periode ini untuk melihat rinciannya di sini."
           />
         ) : (
           <CategoryBreakdownChart data={categoryData} />
@@ -280,7 +277,7 @@ async function ReportsContent({
       {/* (c) Monthly trend */}
       <ReportSection
         title="Tren pemasukan vs pengeluaran"
-        caption={`${TREND_MONTHS} bulan terakhir`}
+        caption={`${TREND_MONTHS} periode terakhir`}
       >
         {trendIncomplete ? (
           <SectionNotice>Tren belum bisa dimuat. Coba muat ulang.</SectionNotice>
@@ -288,7 +285,7 @@ async function ReportsContent({
           <ReportEmptyState
             glyph="bar_chart"
             title="Belum ada data untuk periode ini"
-            description="Tren akan muncul setelah ada pemasukan atau pengeluaran dalam enam bulan terakhir."
+            description="Tren akan muncul setelah ada pemasukan atau pengeluaran dalam enam periode terakhir."
           />
         ) : (
           <MonthlyTrendChart data={trend} />
@@ -299,7 +296,7 @@ async function ReportsContent({
           the wrapper only when rows are shown. */}
       <ReportSection
         title="Anggaran vs realisasi"
-        caption={budgetPeriodLabelText}
+        caption={monthLabel}
         bare={!budgetIncomplete && budgetExists && budgetRows.length > 0}
       >
         {budgetIncomplete ? (
