@@ -2,6 +2,7 @@
 
 import { useTransition } from "react";
 import Link from "next/link";
+import { useToast } from "@/components/shared/toast-provider";
 
 import {
   deleteTransaction,
@@ -31,6 +32,7 @@ interface RowActionsMenuProps {
 // stay server-rendered. Material Symbols only (no lucide).
 export function RowActionsMenu({ id, label, onError }: RowActionsMenuProps) {
   const [isPending, startTransition] = useTransition();
+  const toast = useToast();
 
   function handleDelete() {
     // Plain confirmation, no Dialog dependency; the server re-checks ownership
@@ -40,9 +42,15 @@ export function RowActionsMenu({ id, label, onError }: RowActionsMenuProps) {
     );
     if (!confirmed) return;
     startTransition(async () => {
-      const result: ActionResult = await deleteTransaction(id);
+      let result: ActionResult;
+      try { result = await deleteTransaction(id); } catch {
+        result = { ok: false, message: "Status penghapusan belum dapat dipastikan. Muat ulang transaksi." };
+      }
       if (!result.ok) {
         onError(result.message);
+        toast({ tone: "error", message: result.message });
+      } else {
+        toast({ tone: "success", message: "Transaksi berhasil dihapus." });
       }
     });
   }

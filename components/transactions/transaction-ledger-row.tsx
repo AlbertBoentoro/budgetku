@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isDebtLedgerType } from "@/lib/transactions/debt-lifecycle";
 
 import {
   getTransactionTypeMeta,
@@ -16,7 +17,7 @@ import { transactionTypeIconClass } from "@/lib/transaction-type-tone";
 const TRANSACTION_TYPE_GLYPH: Record<string, string> = {
   income: "arrow_downward",
   expense: "arrow_upward",
-  transfer: "swap_horiz",
+  transfer: "swap_horiz", debt: "arrow_downward", receivable: "arrow_upward", debt_payment: "arrow_upward", receivable_payment: "arrow_downward",
 };
 
 function transactionTypeGlyph(type: string): string {
@@ -48,8 +49,9 @@ export function TransactionLedgerRow({
 }: TransactionLedgerRowProps) {
   const meta = getTransactionTypeMeta(transaction.transaction_type);
   const isTransfer = transaction.transaction_type === "transfer";
-  const isExpense = transaction.transaction_type === "expense";
-  const isIncome = transaction.transaction_type === "income";
+  const isExpense = ["expense","receivable","debt_payment"].includes(transaction.transaction_type);
+  const isIncome = ["income","debt","receivable_payment"].includes(transaction.transaction_type);
+  const isDebt = isDebtLedgerType(transaction.transaction_type);
 
   const primaryLabel = getTransactionDisplayLabel(
     transaction,
@@ -66,14 +68,14 @@ export function TransactionLedgerRow({
   // account. The date lives in the day-group header, so rows stay quiet.
   const metaText = isTransfer
     ? `${transaction.accountName ?? "Rekening"} \u2192 ${transaction.destinationAccountName ?? "Rekening"}`
-    : [transaction.categoryName, transaction.accountName]
+    : [isDebt ? meta.label : transaction.categoryName, transaction.accountName]
         .filter(Boolean)
         .join(" \u00b7 ");
 
   return (
     <li className="flex items-center gap-3 px-4 py-3">
       <Link
-        href={`/transactions/${transaction.id}/edit`}
+        href={isDebt ? "/transactions/debts" : `/transactions/${transaction.id}/edit`}
         className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${transactionTypeIconClass(transaction.transaction_type)}`}>
@@ -97,11 +99,11 @@ export function TransactionLedgerRow({
           className="text-body-md font-semibold"
         />
       </Link>
-      <RowActionsMenu
+      {!isDebt && <RowActionsMenu
         id={transaction.id}
         label={primaryLabel}
         onError={onError}
-      />
+      />}
     </li>
   );
 }

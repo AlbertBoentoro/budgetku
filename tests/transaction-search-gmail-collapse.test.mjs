@@ -13,8 +13,9 @@ test("ledger search finds transaction merchants and notes across months by defau
 
   assert.match(search, /placeholder="Cari nama toko atau catatan transaksi"/);
   assert.match(search, /Cari transaksi/);
-  assert.match(filters, /const searchesAllMonths = Boolean\(currentQ\.trim\(\)\) && !searchParams\.has\("month"\)/);
-  assert.match(filters, /showsAllMonths =[\s\S]*?searchesAllMonths/);
+  assert.match(filters, /const listMonth = resolveListMonth\(parsed\)/);
+  assert.match(filters, /const showsAllMonths = listMonth === null/);
+  assert.match(filters, /updateParam\("month", month\)/);
   assert.match(search, /router\.replace\(buildHref\(value\.trim\(\)\), \{ scroll: false \}\)/);
   assert.match(search, /type="text"/); // No second native clear X on desktop.
   assert.doesNotMatch(search, /type="search"/);
@@ -27,9 +28,9 @@ test("ledger search finds transaction merchants and notes across months by defau
 
   assert.match(transactions, /description\.ilike\.%\$\{escaped\}%,merchant\.ilike\.%\$\{escaped\}%/);
   assert.match(transactions, /\.eq\("user_id", userId\)/);
-  assert.match(transactions, /if \(!requestedMonth && filters\.q\) return null/);
-  assert.match(transactions, /return filters\.month \?\? currentMonth/);
-  assert.match(page, /const listMonth = resolveListMonth\(resolvedSearchParams, filters, currentMonth\)/);
+  assert.match(transactions, /return filters\.month \?\? null/);
+  assert.match(page, /const listMonth = resolveListMonth\(filters\)/);
+  assert.match(page, /fetchAllPages\(\(from, to\) => buildTransactionListQuery/);
 });
 
 test("pending Gmail queue can collapse while preserving its count and approval actions", () => {

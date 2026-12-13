@@ -14,7 +14,7 @@ import { transactionTypeIconClass } from "@/lib/transaction-type-tone";
 const TRANSACTION_TYPE_GLYPH: Record<string, string> = {
   income: "arrow_downward",
   expense: "arrow_upward",
-  transfer: "swap_horiz",
+  transfer: "swap_horiz", debt: "arrow_downward", receivable: "arrow_upward", debt_payment: "arrow_upward", receivable_payment: "arrow_downward",
 };
 
 function transactionTypeGlyph(type: string): string {
@@ -53,8 +53,8 @@ export function RecentTransactionRow({
 }: RecentTransactionRowProps) {
   const meta = getTransactionTypeMeta(transaction.transaction_type);
   const isTransfer = transaction.transaction_type === "transfer";
-  const isExpense = transaction.transaction_type === "expense";
-  const isIncome = transaction.transaction_type === "income";
+  const isExpense = ["expense","receivable","debt_payment"].includes(transaction.transaction_type);
+  const isIncome = ["income","debt","receivable_payment"].includes(transaction.transaction_type);
 
   const primaryLabel = getTransactionDisplayLabel(
     transaction,

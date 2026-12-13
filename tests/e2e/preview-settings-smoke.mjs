@@ -37,7 +37,8 @@ try{
  await reminder.click();
  assert.equal(await reminder.isChecked(),false);
  await save.click();
- await section.getByText(/Pengaturan tersimpan/).waitFor({timeout:20000});
+ await page.locator("[data-toast-viewport]").getByText(/Pengaturan tersimpan/).waitFor({timeout:20000});
+ assert.equal(await section.getByText(/Pengaturan tersimpan/).count(),0);
  await page.reload({waitUntil:"domcontentloaded"});
  await reminder.waitFor();
  assert.equal(await reminder.isChecked(),false);
@@ -51,7 +52,8 @@ try{
  await page.waitForFunction(()=>window.__budgetkuPermissionRequests===2);
  await page.waitForFunction(()=>document.getElementById("dailyReminderEnabled")?.getAttribute("aria-checked")==="true");
  await save.click();
- await section.getByText(/Pengaturan tersimpan/).waitFor({timeout:20000});
+ await page.locator("[data-toast-viewport]").getByText(/Pengaturan tersimpan/).waitFor({timeout:20000});
+ assert.equal(await section.getByText(/Pengaturan tersimpan/).count(),0);
  await page.screenshot({path:"/tmp/budgetku-settings-smoke-reminder.png",fullPage:true});
  console.log("PASS: one reminder section, persisted OFF/ON, permission requested by checkbox (mocked grant)");
  await page.getByRole("link",{name:/Tanggal Gajian/}).click();

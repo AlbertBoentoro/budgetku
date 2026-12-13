@@ -1,16 +1,18 @@
 "use client";
+import { useToast } from "@/components/shared/toast-provider";
+
 import {useState,useTransition} from "react";
 import {Button} from "@/components/ui/button";
 import {saveIncomeDay} from "@/app/(app)/settings/income-date/actions";
 import {activeBudgetPeriodMonth,budgetPeriodForMonth,budgetPeriodLabel,nextIncomeRule,withIncomeRule,type IncomeRule} from "@/lib/budget-cycle";
 
 export function IncomeDateForm({rules,nowISO}:{rules:IncomeRule[];nowISO:string}){
+ const toast=useToast();
  const now=new Date(nowISO);
  const [saved,setSaved]=useState(rules);
  const [day,setDay]=useState(rules.at(-1)?.income_day??1);
  const [pending,startTransition]=useTransition();
- const [message,setMessage]=useState<{ok:boolean;message:string}|null>(null);
- function chooseDay(value:number){setDay(value);setMessage(null);}
+ function chooseDay(value:number){setDay(value);}
  const active=activeBudgetPeriodMonth(now,saved);
  const current=budgetPeriodForMonth(active,saved);
  const next=nextIncomeRule(day,now,saved);
@@ -21,8 +23,8 @@ export function IncomeDateForm({rules,nowISO}:{rules:IncomeRule[];nowISO:string}
  function save(){
   if(!changed||pending)return;
   startTransition(async()=>{
-   const result=await saveIncomeDay(day,next.effective_month);
-   setMessage(result);
+   const result=await saveIncomeDay(day,next.effective_month).catch(()=>({ok:false,message:"Hasil penyimpanan belum dapat dipastikan. Muat ulang pengaturan."}));
+   toast({tone:result.ok?"success":"error",message:result.message});
    if(result.ok)setSaved(proposed);
   });
  }
@@ -39,7 +41,6 @@ export function IncomeDateForm({rules,nowISO}:{rules:IncomeRule[];nowISO:string}
    <p className="text-center text-body-sm text-on-surface-variant">Setiap tanggal {day}</p>
    <p className="text-body-sm text-on-surface-variant">Periode pertama tetap dimulai pada tanggal 1. Periode berikutnya mengikuti tanggal gajian. Riwayat yang telah selesai sebelumnya tetap utuh. Anggaran 14 hari tetap mengikuti siklusnya sendiri. Tanggal 29–31 menyesuaikan hari terakhir bulan.</p>
    {changed&&<div className="flex flex-col gap-1 text-body-sm text-on-surface-variant"><p>Periode setelah disimpan: <strong>{budgetPeriodLabel(first)}</strong></p><p>Mulai tanggal gajian baru: <strong>{budgetPeriodLabel(upcoming)}</strong></p></div>}
-   {message&&<p role={message.ok?"status":"alert"} className={message.ok?"text-primary text-body-sm":"text-expense text-body-sm"}>{message.message}</p>}
    <Button type="submit" disabled={!changed||pending} className="h-11 w-full disabled:bg-surface-container-high disabled:text-on-surface-variant disabled:opacity-100">{pending?"Menyimpan...":"Simpan pengaturan"}</Button>
   </form>
  </div>;

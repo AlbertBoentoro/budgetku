@@ -1,6 +1,8 @@
 "use client";
+import { useToast } from "@/components/shared/toast-provider";
 
-import { useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+
+import { useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createUserCategory } from "@/app/(app)/transactions/category-actions";
 import Link from "next/link";
@@ -64,7 +66,11 @@ export function BudgetItemForm({
   effectiveFrom,
 }: BudgetItemFormProps) {
   const router = useRouter();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
+  const [leaving, setLeaving] = useState(false);
+  const savedForExit = useRef(false);
+  const busy = isPending || leaving;
 
   const usedSet=useMemo(()=>new Set(usedCategoryIds),[usedCategoryIds]);
   const [createdCategories,setCreatedCategories]=useState<Array<{id:string;name:string}>>([]);
@@ -132,12 +138,13 @@ export function BudgetItemForm({
     setCategoryCreating(true);setCategoryCreateError(null);
     try{
       const result=await createUserCategory({name,category_type:"expense"});
-      if(!result.ok){setCategoryCreateError(result.message);return;}
+      if(!result.ok){setCategoryCreateError(result.message);toast({tone:"error",message:result.message});return;}
       setCreatedCategories(current=>current.some(c=>c.id===result.category.id)?current:[...current,result.category]);
       setCategoryId(result.category.id);
       setFieldErrors(current=>({...current,category_id:undefined}));
       setShowCategoryCreator(false);setNewCategoryName("");
-    }catch{setCategoryCreateError("Kategori belum tersimpan. Coba lagi.");}
+      toast({tone:"success",message:"Kategori berhasil ditambahkan."});
+    }catch{setCategoryCreateError("Kategori belum tersimpan. Coba lagi.");toast({tone:"error",message:"Kategori belum tersimpan. Coba lagi."});}
     finally{setCategoryCreating(false);}
   }
 
@@ -202,8 +209,17 @@ export function BudgetItemForm({
     setCategoryCreateError(null);
   }
 
+  const resetOnReopen = useEffectEvent(() => {
+    if (!savedForExit.current) return;
+    savedForExit.current = false;
+    if (mode === "create") resetCreateForm();
+    setLeaving(false);
+  });
+  useLayoutEffect(() => { resetOnReopen(); }, []);
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy || savedForExit.current) return;
     setFormError(null);
 
     const { errors, input } = validateClient();
@@ -211,21 +227,19 @@ export function BudgetItemForm({
     if (!input) return;
 
     startTransition(async () => {
-      const result = await action(input);
+      const result = await action(input).catch(() => ({ ok: false as const, message: "Hasil penyimpanan belum dapat dipastikan. Muat ulang sebelum mencoba lagi.", fieldErrors: undefined }));
       if (result.ok) {
-        if (mode === "create") {
-          resetCreateForm();
-          router.replace(`/budget?month=${monthParam}`);
-        } else {
-          router.push(`/budget?month=${monthParam}`);
-        }
-        router.refresh();
+        savedForExit.current = true;
+        setLeaving(true);
+        toast({ tone: "success", message: "Anggaran berhasil disimpan.", afterRoute: "/budget" });
+        router.replace(`/budget?month=${monthParam}`);
         return;
       }
       if (result.fieldErrors) {
         setFieldErrors(result.fieldErrors as FieldErrors);
       }
       setFormError(result.message);
+      toast({ tone: "error", message: result.message });
     });
   }
 
@@ -338,8 +352,8 @@ export function BudgetItemForm({
       ) : null}
 
       <div className="flex items-center gap-3">
-        <Button type="submit" className="h-11 flex-1" disabled={isPending||categoryCreating||showCategoryCreator}>
-          {isPending ? "Menyimpan..." : submitLabel}
+        <Button type="submit" className="h-11 flex-1" disabled={busy||categoryCreating||showCategoryCreator}>
+          {busy ? "Menyimpan..." : submitLabel}
         </Button>
         <Button asChild type="button" variant="outline" className="h-11">
           <Link href={cancelHref ?? `/budget?month=${monthParam}`}>Batal</Link>

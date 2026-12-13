@@ -1,4 +1,6 @@
 "use client";
+import { useToast } from "@/components/shared/toast-provider";
+
 
 import { useTransition, useState } from "react";
 import Link from "next/link";
@@ -34,6 +36,7 @@ interface GmailPendingQueueProps {
  */
 export function GmailPendingQueue({ drafts, total, showAllLink = true }: GmailPendingQueueProps) {
   const router = useRouter();
+  const toast = useToast();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -48,11 +51,14 @@ export function GmailPendingQueue({ drafts, total, showAllLink = true }: GmailPe
         const result = await ignoreImport(id);
         if (!result.ok) {
           setError(result.message);
+          toast({ tone: "error", message: result.message });
         } else {
+          toast({ tone: "success", message: "Draft Gmail berhasil ditolak." });
           router.refresh();
         }
       } catch {
         setError("Gagal menolak draft. Coba lagi.");
+        toast({ tone: "error", message: "Draft gagal ditolak." });
       } finally {
         setBusyId(null);
       }

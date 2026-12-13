@@ -1,5 +1,7 @@
 "use client";
 
+import { useToast } from "@/components/shared/toast-provider";
+
 import { useTransition } from "react";
 
 import {
@@ -27,6 +29,7 @@ export function ContributionRow({
   onError,
 }: ContributionRowProps) {
   const [isPending, startTransition] = useTransition();
+  const toast = useToast();
   const date = formatGoalDate(contribution.contributed_at);
   const amount = Number(contribution.amount);
   const safeAmount = Number.isFinite(amount) ? amount : 0;
@@ -37,13 +40,13 @@ export function ContributionRow({
     );
     if (!confirmed) return;
     startTransition(async () => {
+      onError("");
       const result: ActionResult = await deleteContribution(
         contribution.id,
         goalId,
-      );
-      if (!result.ok) {
-        onError(result.message);
-      }
+      ).catch(() => ({ ok: false as const, message: "Hasil tindakan belum dapat dipastikan. Muat ulang sebelum mencoba lagi." }));
+      if (!result.ok) { onError(result.message); toast({ tone: "error", message: result.message }); }
+      else toast({ tone: "success", message: "Kontribusi berhasil dihapus." });
     });
   }
 

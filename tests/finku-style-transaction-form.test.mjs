@@ -89,7 +89,7 @@ test("duplicate picker offers ten newest first and all 100, without automaticall
   assert.match(screen, /Lihat semua \{transactions\.length\} transaksi terbaru/);
   assert.match(screen, /onClick=\{\(\) => onPick\(txn\)\}/);
   assert.match(form, /function handleDuplicatePick/);
-  assert.match(form, /setTransactionAt\(todayValue\(\)\)/);
+  assert.match(form, /setTransactionAt\(""\)/);
   assert.match(form, /setRecurring\(false\)/);
   assert.match(form, /recurringRequestId\.current = null/);
   assert.match(form, /const sourceExists = accounts\.some/);
@@ -109,7 +109,7 @@ test("existing Gmail review and edit reuse the form without a duplicate action",
   assert.match(gmail, /initialValues=\{initialValues\}/);
   assert.match(form, /initialValues\?\.description/);
   assert.match(form, /initialValues\?\.merchant/);
-  assert.match(form, /if \(mode === "create"\) resetAfterSuccessfulCreate\(\);/);
+  assert.match(form, /if \(addAnother && !onSuccess\)\s*\{\s*resetAfterSuccessfulCreate\(\)/);
   assert.match(form, /if \(result\.ok\)/);
 });
 

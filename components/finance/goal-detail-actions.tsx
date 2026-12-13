@@ -1,5 +1,7 @@
 "use client";
 
+import { useToast } from "@/components/shared/toast-provider";
+
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -37,6 +39,7 @@ export function GoalDetailActions({
   name,
 }: GoalDetailActionsProps) {
   const router = useRouter();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const isArchived = status === "archived";
@@ -45,11 +48,13 @@ export function GoalDetailActions({
     setError(null);
     const nextStatus = isArchived ? "active" : "archived";
     startTransition(async () => {
-      const result: ActionResult = await setGoalStatus(goalId, nextStatus);
+      const result: ActionResult = await setGoalStatus(goalId, nextStatus).catch(() => ({ ok: false as const, message: "Hasil tindakan belum dapat dipastikan. Muat ulang sebelum mencoba lagi." }));
       if (!result.ok) {
         setError(result.message);
+        toast({ tone: "error", message: result.message });
         return;
       }
+      toast({ tone: "success", message: nextStatus === "archived" ? "Target berhasil diarsipkan." : "Target berhasil diaktifkan kembali." });
       router.refresh();
     });
   }
@@ -61,11 +66,13 @@ export function GoalDetailActions({
     );
     if (!confirmed) return;
     startTransition(async () => {
-      const result: ActionResult = await deleteGoal(goalId);
+      const result: ActionResult = await deleteGoal(goalId).catch(() => ({ ok: false as const, message: "Hasil tindakan belum dapat dipastikan. Muat ulang sebelum mencoba lagi." }));
       if (!result.ok) {
         setError(result.message);
+        toast({ tone: "error", message: result.message });
         return;
       }
+      toast({ tone: "success", message: "Target berhasil dihapus." });
       router.push("/goals");
       router.refresh();
     });

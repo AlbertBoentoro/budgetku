@@ -10,6 +10,8 @@ export type TransactionExcelRow = {
   catatan: string | null;
   merchant: string | null;
   sumber: string;
+  jatuh_tempo?: string | null;
+  referensi_utang?: string | null;
 };
 
 // Keep each export bounded. A failed export is safer than a truncated workbook.
@@ -26,6 +28,8 @@ const HEADERS = [
   "Catatan",
   "Merchant",
   "Sumber",
+  "Jatuh tempo",
+  "Referensi utang/piutang",
 ];
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
@@ -93,10 +97,12 @@ function worksheet(rows: TransactionExcelRow[]): string {
       inlineCell("G" + str, row.catatan) +
       inlineCell("H" + str, row.merchant) +
       inlineCell("I" + str, row.sumber) +
+      (row.jatuh_tempo ? dateCell("J" + str, row.jatuh_tempo) : "") +
+      inlineCell("K" + str, row.referensi_utang ?? null) +
       "</row>",
     );
   }
-  const widths = [17, 20, 20, 29, 26, 26, 42, 30, 18];
+  const widths = [17, 20, 20, 29, 26, 26, 42, 30, 18, 18, 42];
   const cols = widths.map((width, i) =>
     '<col min="' + (i + 1) + '" max="' + (i + 1) +
     '" width="' + width + '" customWidth="1"/>',
@@ -104,11 +110,11 @@ function worksheet(rows: TransactionExcelRow[]): string {
   const lastRow = Math.max(1, rows.length + 1);
   return XML +
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<dimension ref="A1:I' + lastRow + '"/>' +
+    '<dimension ref="A1:K' + lastRow + '"/>' +
     '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
     '<sheetFormatPr defaultRowHeight="19"/><cols>' + cols + "</cols>" +
     "<sheetData>" + data.join("") + "</sheetData>" +
-    '<autoFilter ref="A1:I' + lastRow + '"/>' +
+    '<autoFilter ref="A1:K' + lastRow + '"/>' +
     '<pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>' +
     "</worksheet>";
 }

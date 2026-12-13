@@ -1,5 +1,7 @@
 "use client";
 
+import { useToast } from "@/components/shared/toast-provider";
+
 import { useState, useTransition } from "react";
 
 import {
@@ -29,22 +31,25 @@ export function GmailConnectionPanel({
   lastSyncedAt,
 }: GmailConnectionPanelProps) {
   const [isSyncing, startSync] = useTransition();
+  const toast = useToast();
   const [isDisconnecting, startDisconnect] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   function run(
     start: (cb: () => void) => void,
     fn: () => Promise<ActionResult>,
+    success: string,
   ) {
     setError(null);
     start(async () => {
-      const result = await fn();
-      if (!result.ok) setError(result.message);
+      const result = await fn().catch(() => ({ ok: false as const, message: "Hasil tindakan belum dapat dipastikan. Muat ulang sebelum mencoba lagi." }));
+      if (!result.ok) { setError(result.message); toast({ tone: "error", message: result.message }); }
+      else toast({ tone: "success", message: success });
     });
   }
 
   function handleSync() {
-    run(startSync, () => syncGmail());
+    run(startSync, () => syncGmail(), "Sinkronisasi selesai. Periksa draft Gmail sebelum mencatat.");
   }
 
   function handleDisconnect() {
@@ -52,7 +57,7 @@ export function GmailConnectionPanel({
       "Putuskan koneksi Gmail? Token akses akan dihapus. Transaksi yang sudah kamu simpan tetap ada.",
     );
     if (!confirmed) return;
-    run(startDisconnect, () => disconnectGmail());
+    run(startDisconnect, () => disconnectGmail(), "Koneksi Gmail berhasil diputus.");
   }
 
   const busy = isSyncing || isDisconnecting;

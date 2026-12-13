@@ -100,7 +100,7 @@ export async function GET() {
       supabase
         .from("transactions")
         .select(
-          "transaction_at, transaction_type, amount, category_id, account_id, destination_account_id, description, merchant, source",
+          "*",
         )
         .eq("user_id", user.id)
         .order("transaction_at", { ascending: true })
@@ -140,6 +140,8 @@ export async function GET() {
     catatan: t.description,
     merchant: t.merchant,
     sumber: SOURCE_LABELS[t.source] ?? t.source,
+    jatuh_tempo: t.debt_due_date ?? null,
+    referensi_utang: t.debt_origin_id ?? (["debt","receivable"].includes(t.transaction_type) ? t.id : null),
   }));
 
   let workbook: Uint8Array;

@@ -1,4 +1,6 @@
 "use client";
+import { useToast } from "@/components/shared/toast-provider";
+
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -36,11 +38,11 @@ export function SmartRestoreSelector({
   snapshot: string; backupSha256: string; currentSha256: string;
   plan: SmartRestorePreview;
 }) {
+  const toast = useToast();
   const [selected, setSelected] = useState<string[]>([]);
   const [review, setReview] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [complete, setComplete] = useState(false);
   const eligible = plan.candidates.filter(row => row.eligible);
@@ -57,7 +59,6 @@ export function SmartRestoreSelector({
       pending || complete) return;
     setPending(true);
     setError("");
-    setMessage("");
     try {
       const response = await fetch("/api/settings/restore/smart/apply", {
         method: "POST", cache: "no-store",
@@ -83,10 +84,11 @@ export function SmartRestoreSelector({
         throw new Error("Jumlah transaksi perlu diverifikasi kembali.");
       }
       setComplete(true);
-      setMessage(selected.length + " transaksi berhasil dikembalikan. Data lainnya dipertahankan.");
+      toast({ tone: "success", message: selected.length + " transaksi berhasil dipulihkan. Data lainnya dipertahankan." });
       setConfirmation("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Pemulihan gagal.");
+      toast({ tone: "error", message: "Pemulihan belum dapat dikonfirmasi. Periksa transaksi." });
       setReview(false);
       setConfirmation("");
     } finally {
@@ -193,9 +195,6 @@ export function SmartRestoreSelector({
           )}
         </div>
       ) : null}
-      {message ? <p role="status" aria-live="polite" className="text-body-sm text-on-surface">
-        {message}
-      </p> : null}
       {error ? <p role="alert" className="text-body-sm text-expense">{error}</p> : null}
     </section>
   );

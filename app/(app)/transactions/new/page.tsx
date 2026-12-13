@@ -49,7 +49,7 @@ async function NewTransactionContent() {
     return <SessionExpiredState />;
   }
 
-  const [accounts, incomeCategories, expenseCategories, recent] = await Promise.all([
+  const [accounts, incomeCategories, expenseCategories, recent, debtSchema] = await Promise.all([
     fetchActiveAccounts(supabase, user.id),
     fetchUsableCategories(supabase, user.id, "income"),
     fetchUsableCategories(supabase, user.id, "expense"),
@@ -59,9 +59,11 @@ async function NewTransactionContent() {
       .from("transactions")
       .select("id, transaction_type, amount, account_id, destination_account_id, category_id, transaction_at, merchant, description")
       .eq("user_id", user.id)
+      .in("transaction_type", ["income","expense","transfer"])
       .order("transaction_at", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(100),
+    supabase.from("transactions").select("debt_due_date").eq("user_id",user.id).limit(1),
   ]);
 
   // A transaction needs a source account. Without one, point the user to add a
@@ -73,6 +75,7 @@ async function NewTransactionContent() {
   return (
     <TransactionForm
       mode="create"
+      allowDebt={!debtSchema.error}
       action={createTransaction}
       accounts={accounts}
       incomeCategories={incomeCategories}

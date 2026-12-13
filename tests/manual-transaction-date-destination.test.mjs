@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { isValidTransactionDate } from "../lib/transaction-date-navigation.ts";
+const read = path => readFileSync(new URL("../"+path,import.meta.url),"utf8");
+test("date is required and must be a real calendar date",()=>{
+ for(const value of ["","2026-02-30","2026-13-01","invalid"]) assert.equal(isValidTransactionDate(value),false);
+ for(const value of ["2026-12-13","2024-02-29"]) assert.equal(isValidTransactionDate(value),true);
+ const form=read("components/finance/transaction-form.tsx");
+ assert.match(form,/if \(!value\) return ""/);
+ assert.match(form,/if \(!isValidTransactionDate\(transactionAt\)\)/);
+ assert.match(form,/errors\.transaction_at =/);
+ assert.match(form,/setTransactionAt\(""\)/);
+ assert.match(form,/id=\{dateId\}[\s\S]*?required/);
+});
+test("transfer destination uses same scrollable account chips, never the source account",()=>{
+ const form=read("components/finance/transaction-form.tsx");
+ const destination=form.slice(form.indexOf('label="Rekening tujuan"'),form.indexOf('label="Kategori"'));
+ assert.match(destination,/role="group"/);
+ assert.match(destination,/destinationOptions\.map/);
+ assert.match(destination,/aria-pressed=\{selected\}/);
+ assert.match(destination,/rounded-full border/);
+ assert.doesNotMatch(destination,/<TransactionSelect|<option/);
+ assert.match(form,/accounts\.filter\(\(a\) => a\.id !== accountId\)/);
+ assert.match(form,/if \(nextAccountId === destinationAccountId\) \{\s*setDestinationAccountId\(""\)/);
+});
+test("debt settlement and reschedule both require an explicit date",()=>{
+ const form=read("components/transactions/debt-actions.tsx");
+ assert.match(form,/\[date,setDate\]=useState\(""\)/);
+ assert.match(form,/setDecision\(next\);setDate\(""\)/);
+ assert.match(form,/type="date" required/);
+ assert.match(form,/disabled=\{pending\|\|!date/);
+});
+
+
+test("transfer account choices are mutually exclusive in both directions",()=>{
+ const form=read("components/finance/transaction-form.tsx");
+ assert.match(form,/isTransfer \? accounts\.filter\(\(a\) => a\.id !== destinationAccountId\) : accounts/);
+ assert.match(form,/sourceOptions\.map\(\(account\)/);
+ assert.match(form,/accounts\.filter\(\(a\) => a\.id !== accountId\)/);
+ assert.match(form,/\[accounts, isTransfer, destinationAccountId\]/);
+});

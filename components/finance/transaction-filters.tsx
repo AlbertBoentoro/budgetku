@@ -7,7 +7,9 @@ import { cn } from "@/lib/utils";
 import {
   ALL_MONTHS_PARAM,
   TRANSACTION_TYPES,
+  DEBT_TRANSACTION_TYPES,
   parseTransactionFilters,
+  resolveListMonth,
   type AccountRow,
 } from "@/lib/transactions";
 import type { CategoryRow } from "@/lib/transactions";
@@ -61,7 +63,6 @@ export function TransactionFilters({
   const monthPanelId = useId();
 
   // Read the live URL values so the controls reflect a shared/bookmarked URL.
-  const currentQ = searchParams.get("q") ?? "";
   const currentType = searchParams.get("type") ?? "";
   const currentAccount = searchParams.get("account") ?? "";
   const currentCategory = searchParams.get("category") ?? "";
@@ -70,24 +71,10 @@ export function TransactionFilters({
     Boolean(searchParams.get(key)),
   );
 
-  // The month the list shows, resolved the same way as on the server: the
-  // ?month= filter, every month for ?month=all, otherwise the current month.
-  // The chip is filled while the URL picks something other than that default.
-  const paramsRecord = Object.fromEntries(searchParams.entries());
-  const parsed = parseTransactionFilters(paramsRecord);
-  // Without an explicit month, searching for a merchant or note spans all months.
-  // The chip mirrors the actual server query scope so it never says "Bulan Ini"
-  // while the user sees matching transactions from previous months.
-  const searchesAllMonths = Boolean(currentQ.trim()) && !searchParams.has("month");
-  const showsAllMonths =
-    (searchParams.get("month") ?? "").trim() === ALL_MONTHS_PARAM ||
-    searchesAllMonths;
-  const listMonth = showsAllMonths ? null : (parsed.month ?? currentMonth);
-  const monthChipLabel = showsAllMonths
-    ? "Semua bulan"
-    : parsed.month
-      ? formatMonthLabel(parsed.month)
-      : `Bulan Ini \u00b7 ${formatMonthLabel(currentMonth)}`;
+  const parsed = parseTransactionFilters(Object.fromEntries(searchParams.entries()));
+  const listMonth = resolveListMonth(parsed);
+  const showsAllMonths = listMonth === null;
+  const monthChipLabel = listMonth ? formatMonthLabel(listMonth) : "Semua bulan";
 
   // One panel at a time below the chip row: the month picker, or the account
   // and category filters. The filter panel opens on load when one of its
@@ -126,10 +113,9 @@ export function TransactionFilters({
     router.replace(buildHref(key, value), { scroll: false });
   }
 
-  // Picking the current month returns to the default view, so the URL stays
-  // clean and the chip reads "Bulan Ini" again.
+  // Current month is an explicit filter too.
   function selectMonth(month: string) {
-    updateParam("month", month === currentMonth ? "" : month);
+    updateParam("month", month);
     closeMonthPanel();
   }
 
@@ -145,7 +131,7 @@ export function TransactionFilters({
   // Type chips: "Semua" clears the type; each other chip sets type=value.
   const typeChips = [
     { value: "", label: "Semua" },
-    ...TRANSACTION_TYPES.map((t) => ({ value: t.value, label: t.label })),
+    ...[...TRANSACTION_TYPES,...DEBT_TRANSACTION_TYPES].map((t) => ({ value: t.value, label: t.label })),
   ];
 
   return (
