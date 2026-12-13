@@ -22,6 +22,11 @@ html {
 
 @layer base {
   :root {
+    /* next/font emits Inter and Inter Fallback in the webpack CSS. Keep
+       a stable default even when the generated __variable_* class in
+       prerendered HTML does not match the compiled stylesheet. The
+       next/font variable class still takes precedence when it matches. */
+    --font-sans: "Inter", "Inter Fallback";
     /* Core semantic roles (Calm Ledger: clean white + navy/emerald/red/slate). */
     --background: 210 40% 98%; /* slate-50 #f8fafc */
     --foreground: 222 47% 11%; /* slate-900 #0f172a */
