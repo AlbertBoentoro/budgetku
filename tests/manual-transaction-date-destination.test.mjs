@@ -31,3 +31,12 @@ test("debt settlement and reschedule both require an explicit date",()=>{
  assert.match(form,/type="date" required/);
  assert.match(form,/disabled=\{pending\|\|!date/);
 });
+
+
+test("transfer account choices are mutually exclusive in both directions",()=>{
+ const form=read("components/finance/transaction-form.tsx");
+ assert.match(form,/isTransfer \? accounts\.filter\(\(a\) => a\.id !== destinationAccountId\) : accounts/);
+ assert.match(form,/sourceOptions\.map\(\(account\)/);
+ assert.match(form,/accounts\.filter\(\(a\) => a\.id !== accountId\)/);
+ assert.match(form,/\[accounts, isTransfer, destinationAccountId\]/);
+});

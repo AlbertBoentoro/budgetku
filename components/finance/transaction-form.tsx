@@ -251,7 +251,7 @@ export function TransactionForm({
     ),
   ];
 
-  // Destination excludes the chosen source so a transfer cannot target itself.
+  // Transfer pickers exclude each other's selected account. Other transaction types show all source accounts.
   const accountNames = useMemo(
     () => Object.fromEntries(accounts.map((account) => [account.id, account.name])),
     [accounts],
@@ -264,6 +264,10 @@ export function TransactionForm({
     [incomeCategories, expenseCategories, createdCategories],
   );
 
+  const sourceOptions = useMemo(
+    () => isTransfer ? accounts.filter((a) => a.id !== destinationAccountId) : accounts,
+    [accounts, isTransfer, destinationAccountId],
+  );
   const destinationOptions = useMemo(
     () => accounts.filter((a) => a.id !== accountId),
     [accounts, accountId],
@@ -744,7 +748,7 @@ export function TransactionForm({
             aria-describedby={fieldErrors.account_id ? accountErrId : undefined}
             className="-mx-1 flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain px-1 pb-2 [scrollbar-width:thin]"
           >
-            {accounts.map((account) => {
+            {sourceOptions.map((account) => {
               const selected = accountId === account.id;
               return (
                 <button
