@@ -25,6 +25,7 @@ import { addIdrAmounts, isValidTransactionIdrAmount, normalizeIdrDecimalKey } fr
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
+import { TransactionDateField } from "@/components/transactions/transaction-date-field";
 import { Label } from "@/components/ui/label";
 import { TransactionTypeSwitcher } from "@/components/transactions/transaction-type-switcher";
 import { TransactionFieldRow } from "@/components/transactions/transaction-field-row";
@@ -274,7 +275,9 @@ export function TransactionForm({
   );
 
   // Type-dependent hero label. Transfer has no income/expense direction.
-  const amountLabel = isIncome
+  const amountLabel = isDebt
+    ? transactionType === "debt" ? "Nominal Utang" : "Nominal Piutang"
+    : isIncome
     ? "Nominal Pemasukan"
     : isTransfer
       ? "Nominal Transfer"
@@ -426,7 +429,7 @@ export function TransactionForm({
 
   // Client-side validation mirroring validate() in actions.ts so errors show
   // inline before the request; the server still re-checks everything.
-  function validateClient(): {
+  function validateClient(transactionAt: string, debtDueDate: string): {
     errors: FieldErrors;
     input: TransactionFormInput | null;
   } {
@@ -438,7 +441,7 @@ export function TransactionForm({
     }
 
     if (!isValidTransactionDate(transactionAt)) {
-      errors.transaction_at = "Tanggal transaksi wajib diisi dengan tanggal yang valid.";
+      errors.transaction_at = "Pilih tanggal transaksi terlebih dahulu."
     }
 
     if (!accountId) {
@@ -466,8 +469,8 @@ export function TransactionForm({
 
     if (isDebt) {
       if (!merchant.trim() || merchant.trim().length>200) errors.merchant = "Isi nama pihak yang terkait.";
-      if (!debtDueDate || debtDueDate < transactionAt) errors.debt_due_date = "Pilih tanggal jatuh tempo yang tidak mendahului transaksi.";
-      if (transactionAt > jakartaDate(new Date())) errors.debt_due_date = "Tanggal transaksi tidak boleh setelah hari ini.";
+      if (!isValidTransactionDate(debtDueDate) || (isValidTransactionDate(transactionAt) && debtDueDate < transactionAt)) errors.debt_due_date = "Pilih tanggal estimasi yang tidak mendahului tanggal transaksi.";
+      if (transactionAt > jakartaDate(new Date())) errors.transaction_at = "Tanggal transaksi tidak boleh setelah hari ini.";
     }
     if (canCreateRecurring && recurring) {
       if (!frequency) {
@@ -556,7 +559,14 @@ export function TransactionForm({
       (e.nativeEvent as SubmitEvent).submitter?.getAttribute("data-add-another") === "true";
     setFormError(null);
 
-    const { errors, input } = validateClient();
+    // Read the real native date controls at submit time, including a value
+    // just committed by the iOS date picker before React has rerendered.
+    const data = new FormData(e.currentTarget);
+    const actualDate = String(data.get("transaction_at") ?? "");
+    const actualDueDate = String(data.get("debt_due_date") ?? "");
+    setTransactionAt(actualDate);
+    if (isDebt) setDebtDueDate(actualDueDate);
+    const { errors, input } = validateClient(actualDate, actualDueDate);
     setFieldErrors(errors);
     if (!input) {
       toast({ tone: "error", message: "Periksa kembali isian transaksi." });
@@ -638,15 +648,18 @@ export function TransactionForm({
               <Label htmlFor={dateId} className="text-label-xs text-on-surface-variant">
                 Tanggal transaksi *
               </Label>
-              <Input
+              <TransactionDateField
                 id={dateId}
-                type="date"
+                name="transaction_at"
                 value={transactionAt}
                 required
+                disabled={busy}
+                max={isDebt ? jakartaDate(new Date()) : undefined}
                 aria-invalid={Boolean(fieldErrors.transaction_at)}
                 aria-describedby={fieldErrors.transaction_at ? dateErrId : undefined}
-                onChange={(event) => { setTransactionAt(event.target.value); setFieldErrors(prev => ({ ...prev, transaction_at: undefined })); }}
-                className="h-10 w-full min-w-0 max-w-[13rem] border-0 bg-transparent px-1 text-center text-body-md font-semibold shadow-none focus-visible:ring-1"
+                placeholder="Pilih tanggal"
+                onDateChange={(value) => { setTransactionAt(value); setFieldErrors(prev => ({ ...prev, transaction_at: undefined })); }}
+                className="max-w-[13rem]"
               />
             </div>
             <button
@@ -855,7 +868,17 @@ export function TransactionForm({
         </TransactionFieldRow>
 
         {isDebt && <TransactionFieldRow icon="calendar_month" htmlFor={debtDueId} label={transactionType==="debt"?"Estimasi pembayaran":"Estimasi pengembalian"} error={fieldErrors.debt_due_date ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.debt_due_date}</p> : null}>
-          <Input id={debtDueId} type="date" required value={debtDueDate} min={transactionAt} onChange={e=>setDebtDueDate(e.target.value)} className="h-11 w-full min-w-0" aria-invalid={Boolean(fieldErrors.debt_due_date)} />
+          <TransactionDateField
+            id={debtDueId}
+            name="debt_due_date"
+            required
+            value={debtDueDate}
+            min={transactionAt || undefined}
+            disabled={busy}
+            placeholder="Pilih tanggal estimasi"
+            onDateChange={value => { setDebtDueDate(value); setFieldErrors(prev => ({ ...prev, debt_due_date: undefined })); }}
+            aria-invalid={Boolean(fieldErrors.debt_due_date)}
+          />
           <p className="text-body-sm text-on-surface-variant">Saldo {transactionType==="debt"?"bertambah saat dicatat, berkurang saat dilunasi.":"berkurang saat dicatat, bertambah saat dikembalikan."}</p>
         </TransactionFieldRow>}
         <TransactionFieldRow
