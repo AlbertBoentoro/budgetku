@@ -13,13 +13,25 @@ test("iOS native date inputs cannot exceed the shared form or their field rows",
   assert.match(row, /"flex min-w-0 max-w-full flex-col gap-2 p-lg"/);
   assert.match(form, /min-w-0 max-w-full flex-col divide-y divide-border/);
 
-  for (const id of ["dateId", "endDateId"]) {
+  const dateField = read("components/transactions/transaction-date-field.tsx");
+  for (const id of ["dateId", "debtDueId"]) {
     const start = form.indexOf(`id={${id}}`);
     assert.ok(start >= 0, `Date control ${id} must exist`);
-    const tag = form.slice(start, form.indexOf("/>", start));
-    assert.match(tag, /type="date"/);
-    assert.match(tag, /w-full min-w-0 max-w-/);
+    assert.match(form.slice(form.lastIndexOf("<", start), form.indexOf("/>", start)), /<TransactionDateField\b/);
   }
+  // The date wrapper AND native input are bounded independently; iOS can
+  // otherwise impose its own intrinsic input width on the surrounding card.
+  assert.match(dateField, /relative box-border flex h-11 w-full min-w-0 max-w-full[^"]*overflow-hidden/);
+  const nativeInput = dateField.match(/<input\b[\s\S]*?\/>/)?.[0];
+  assert.ok(nativeInput, "Native date control must remain available");
+  assert.match(nativeInput, /type="date"/);
+  assert.match(nativeInput, /w-full min-w-0 max-w-full/);
+  assert.match(nativeInput, /boxSizing: "border-box"/);
+  const endStart = form.indexOf("id={endDateId}");
+  assert.ok(endStart >= 0, "Recurring end date must remain available");
+  const endTag = form.slice(endStart, form.indexOf("/>", endStart));
+  assert.match(endTag, /type="date"/);
+  assert.match(endTag, /w-full min-w-0 max-w-/);
 });
 
 test("Transaksi shows about three Gmail draft rows, scrolls the rest and keeps a visible full-list link", () => {
