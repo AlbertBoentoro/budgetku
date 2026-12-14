@@ -79,3 +79,10 @@ test("transaction date restores the centered borderless navigator while estimate
  assert.match(field,/variant === "field" && <Icon name="calendar_month"/);
  assert.match(form,/validateClient\(actualDate, actualDueDate\)/);
 });
+
+test("transaction date label has no asterisk but the picker remains required",()=>{
+ const form=read("components/finance/transaction-form.tsx");
+ assert.doesNotMatch(form,/Tanggal transaksi \*/);
+ assert.match(form,/<TransactionDateField\s+id=\{dateId\}[\s\S]*?required/);
+ assert.match(form,/if \(!isValidTransactionDate\(transactionAt\)\)/);
+});

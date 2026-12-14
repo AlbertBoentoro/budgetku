@@ -646,7 +646,7 @@ export function TransactionForm({
             </button>
             <div className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
               <Label htmlFor={dateId} className="text-label-xs text-on-surface-variant">
-                Tanggal transaksi *
+                Tanggal transaksi
               </Label>
               <TransactionDateField
                 id={dateId}
