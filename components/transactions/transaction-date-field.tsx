@@ -26,10 +26,11 @@ export function TransactionDateField({ value, placeholder, onDateChange, classNa
   }
   return (
     <div className={cn(
-      "relative box-border flex h-11 w-full min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-md border border-input bg-transparent px-3 text-base shadow-sm focus-within:ring-1 focus-within:ring-ring md:text-sm",
+      "relative box-border flex h-11 w-full min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-md border border-input bg-transparent px-3 text-base shadow-sm md:text-sm",
+      variant === "field" && "focus-within:ring-1 focus-within:ring-ring",
       disabled && "opacity-50",
       props["aria-invalid"] && "border-expense",
-      variant === "navigator" && "h-10 rounded-none border-0 px-1 text-body-md font-semibold shadow-none md:text-body-md",
+      variant === "navigator" && "h-10 rounded-none border-0 px-1 text-body-md font-semibold shadow-none md:text-body-md has-[:focus-visible]:underline",
       className,
     )}>
       <span aria-hidden="true" className={cn("min-w-0 flex-1 truncate", variant === "navigator" && "text-center", !valid && "text-muted-foreground")}>
@@ -43,8 +44,8 @@ export function TransactionDateField({ value, placeholder, onDateChange, classNa
         disabled={disabled}
         onInput={sync}
         onChange={sync}
-        className="absolute inset-0 z-10 block h-full w-full min-w-0 max-w-full cursor-pointer appearance-none opacity-0"
-        style={{ WebkitAppearance: "none", boxSizing: "border-box" }}
+        className="absolute inset-0 z-10 block h-full w-full min-w-0 max-w-full cursor-pointer appearance-none opacity-0 border-0 bg-transparent p-0 text-transparent shadow-none outline-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
+        style={{ WebkitAppearance: "none", boxSizing: "border-box", WebkitTapHighlightColor: "transparent" }}
       />
     </div>
   );

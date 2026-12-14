@@ -56,6 +56,7 @@ interface TransactionFormProps {
   incomeCategories: CategoryRow[];
   expenseCategories: CategoryRow[];
   initialValues?: TransactionFormInitialValues;
+  defaultTransactionDate?: string;
   // Retained for compatibility with existing callers; the ledger now defaults to all months.
   currentMonth: string;
   // Gmail approval reuses this exact responsive form instead of a separate
@@ -84,8 +85,8 @@ type FieldErrors = Partial<
   >
 >;
 
-// New manual entries have no date. Existing transactions and Gmail drafts
-// retain their supplied date; an invalid or missing date must be selected.
+// Existing transactions and Gmail drafts retain their supplied date;
+// invalid dates must still be selected explicitly.
 function toDateInputValue(value: string | undefined): string {
   if (!value) return "";
   if (isValidTransactionDate(value)) return value;
@@ -101,6 +102,7 @@ export function TransactionForm({
   incomeCategories,
   expenseCategories,
   initialValues,
+  defaultTransactionDate,
   allowRecurring = true,
   allowDebt = false,
   submitText,
@@ -149,7 +151,9 @@ export function TransactionForm({
     initialValues?.destination_account_id ?? "",
   );
   const [transactionAt, setTransactionAt] = useState(
-    toDateInputValue(initialValues?.transaction_at),
+    mode === "create" && !initialValues
+      ? toDateInputValue(defaultTransactionDate)
+      : toDateInputValue(initialValues?.transaction_at),
   );
   const [description, setDescription] = useState(
     initialValues?.description ?? "",
@@ -339,8 +343,8 @@ export function TransactionForm({
     setMerchant(original.merchant ?? "");
     setDescription(original.description ?? "");
 
-    // A duplicate is a new manual entry. Require its actual date explicitly.
-    setTransactionAt("");
+    // A duplicate is a new entry, not a copy of the original date.
+    setTransactionAt(jakartaDate(new Date()));
     setRecurring(false);
     setFrequency("monthly");
     setIndefinite(true);
@@ -526,7 +530,7 @@ export function TransactionForm({
     setAccountId(accounts[0]?.id ?? "");
     setCategoryId("");
     setDestinationAccountId("");
-    setTransactionAt("");
+    setTransactionAt(jakartaDate(new Date()));
     setDescription("");
     setMerchant("");
     setDebtDueDate("");
@@ -545,7 +549,14 @@ export function TransactionForm({
   }
 
   const resetOnReopen = useEffectEvent(() => {
-    if (!savedForExit.current) return;
+    if (!savedForExit.current) {
+      // Static/testing callers may omit a server-provided date. Initialize
+      // only fresh manual forms, never change an edit or Gmail draft date.
+      if (mode === "create" && !initialValues && !transactionAt) {
+        setTransactionAt(jakartaDate(new Date()));
+      }
+      return;
+    }
     savedForExit.current = false;
     if (mode === "create" && !initialValues) resetAfterSuccessfulCreate();
     setLeaving(false);

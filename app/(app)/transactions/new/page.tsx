@@ -8,6 +8,7 @@ import {
   fetchUsableCategories,
 } from "@/lib/transactions";
 import { currentMonthParam } from "@/lib/budgets";
+import { jakartaDate } from "@/lib/transactions/debt-lifecycle";
 import { AppHeader } from "@/components/layout/app-header";
 import { PageContainer } from "@/components/layout/page-container";
 import { TransactionForm } from "@/components/finance/transaction-form";
@@ -75,6 +76,7 @@ async function NewTransactionContent() {
   return (
     <TransactionForm
       mode="create"
+      defaultTransactionDate={jakartaDate(new Date())}
       allowDebt={!debtSchema.error}
       action={createTransaction}
       accounts={accounts}

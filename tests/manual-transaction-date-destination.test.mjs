@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { isValidTransactionDate } from "../lib/transaction-date-navigation.ts";
+import { jakartaDate } from "../lib/transactions/debt-lifecycle.ts";
 const read = path => readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("date is required and must be a real calendar date",()=>{
  for(const value of ["","2026-02-30","2026-13-01","invalid"]) assert.equal(isValidTransactionDate(value),false);
@@ -10,7 +11,7 @@ test("date is required and must be a real calendar date",()=>{
  assert.match(form,/if \(!value\) return ""/);
  assert.match(form,/if \(!isValidTransactionDate\(transactionAt\)\)/);
  assert.match(form,/errors\.transaction_at =/);
- assert.match(form,/setTransactionAt\(""\)/);
+ assert.match(form,/setTransactionAt\(jakartaDate\(new Date\(\)\)\)/);
  assert.match(form,/id=\{dateId\}[\s\S]*?required/);
 });
 test("transfer destination uses same scrollable account chips, never the source account",()=>{
@@ -85,4 +86,28 @@ test("transaction date label has no asterisk but the picker remains required",()
  assert.doesNotMatch(form,/Tanggal transaksi \*/);
  assert.match(form,/<TransactionDateField\s+id=\{dateId\}[\s\S]*?required/);
  assert.match(form,/if \(!isValidTransactionDate\(transactionAt\)\)/);
+});
+
+
+test("new manual transactions default to today's Jakarta date without changing draft or estimated dates",()=>{
+ const form=read("components/finance/transaction-form.tsx");
+ const page=read("app/(app)/transactions/new/page.tsx");
+ assert.equal(jakartaDate(new Date("2026-12-13T16:59:59Z")),"2026-12-13");
+ assert.equal(jakartaDate(new Date("2026-12-13T17:00:00Z")),"2026-12-14");
+ assert.match(page,/defaultTransactionDate=\{jakartaDate\(new Date\(\)\)\}/);
+ assert.match(form,/mode === "create" && !initialValues\s*\? toDateInputValue\(defaultTransactionDate\)\s*:\s*toDateInputValue\(initialValues\?\.transaction_at\)/);
+ assert.match(form,/\[debtDueDate,setDebtDueDate\] = useState\(""\)/);
+ assert.match(form,/setDebtDueDate\(""\)/);
+ assert.match(form,/if \(mode === "create" && !initialValues && !transactionAt\)/);
+});
+test("borderless date navigator does not display a rectangular focus ring on tap",()=>{
+ const field=read("components/transactions/transaction-date-field.tsx");
+ assert.match(field,/variant === "field" && "focus-within:ring-1 focus-within:ring-ring"/);
+ const navigator=field.match(/variant === "navigator" && "(h-10[^"]+)"/)?.[1]??"";
+ assert.match(navigator,/border-0/);
+ assert.doesNotMatch(navigator,/ring-1|ring-2|outline-1|outline-2/);
+ assert.match(navigator,/has-\[:focus-visible\]:underline/);
+ assert.match(field,/opacity-0 border-0 bg-transparent/);
+ assert.match(field,/focus-visible:outline-none focus-visible:ring-0/);
+ assert.match(field,/WebkitTapHighlightColor: "transparent"/);
 });
