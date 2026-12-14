@@ -10,6 +10,7 @@ type TransactionDateFieldProps = Omit<ComponentProps<"input">, "type" | "value" 
   placeholder: string;
   onDateChange: (value: string) => void;
   className?: string;
+  variant?: "field" | "navigator";
 };
 const formatter = new Intl.DateTimeFormat("id-ID", {
   day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
@@ -18,7 +19,7 @@ const formatter = new Intl.DateTimeFormat("id-ID", {
 /** The native date control remains the real focusable, tappable form field.
  * Its visual layer avoids iOS's blank empty date UI and intrinsic date width.
  */
-export function TransactionDateField({ value, placeholder, onDateChange, className, disabled, ...props }: TransactionDateFieldProps) {
+export function TransactionDateField({ value, placeholder, onDateChange, className, disabled, variant = "field", ...props }: TransactionDateFieldProps) {
   const valid = isValidTransactionDate(value);
   function sync(event: FormEvent<HTMLInputElement>) {
     onDateChange(event.currentTarget.value);
@@ -28,12 +29,13 @@ export function TransactionDateField({ value, placeholder, onDateChange, classNa
       "relative box-border flex h-11 w-full min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-md border border-input bg-transparent px-3 text-base shadow-sm focus-within:ring-1 focus-within:ring-ring md:text-sm",
       disabled && "opacity-50",
       props["aria-invalid"] && "border-expense",
+      variant === "navigator" && "h-10 rounded-none border-0 px-1 text-body-md font-semibold shadow-none md:text-body-md",
       className,
     )}>
-      <span aria-hidden="true" className={cn("min-w-0 flex-1 truncate", !valid && "text-muted-foreground")}>
+      <span aria-hidden="true" className={cn("min-w-0 flex-1 truncate", variant === "navigator" && "text-center", !valid && "text-muted-foreground")}>
         {valid ? formatter.format(new Date(value + "T00:00:00Z")) : placeholder}
       </span>
-      <Icon name="calendar_month" size={20} className="shrink-0 text-on-surface-variant" />
+      {variant === "field" && <Icon name="calendar_month" size={20} className="shrink-0 text-on-surface-variant" />}
       <input
         {...props}
         type="date"

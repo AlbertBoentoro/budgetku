@@ -60,3 +60,22 @@ test("manual transaction and estimated dates remain independently required with 
  assert.match(field,/absolute inset-0/);
  assert.match(field,/\{valid \? formatter\.format/);
 });
+
+
+test("transaction date restores the centered borderless navigator while estimated dates keep the boxed field",()=>{
+ const form=read("components/finance/transaction-form.tsx");
+ const field=read("components/transactions/transaction-date-field.tsx");
+ const transaction=form.match(/<TransactionDateField\s+id=\{dateId\}[\s\S]*?\/>/)?.[0] ?? "";
+ const estimated=form.match(/<TransactionDateField\s+id=\{debtDueId\}[\s\S]*?\/>/)?.[0] ?? "";
+ assert.match(transaction,/variant="navigator"/);
+ assert.match(transaction,/name="transaction_at"/);
+ assert.match(transaction,/required/);
+ assert.match(transaction,/placeholder="Pilih tanggal"/);
+ assert.match(estimated,/name="debt_due_date"/);
+ assert.doesNotMatch(estimated,/variant="navigator"/);
+ assert.match(field,/variant = "field"/);
+ assert.match(field,/variant === "navigator" && "h-10 rounded-none border-0 px-1 text-body-md font-semibold shadow-none/);
+ assert.match(field,/variant === "navigator" && "text-center"/);
+ assert.match(field,/variant === "field" && <Icon name="calendar_month"/);
+ assert.match(form,/validateClient\(actualDate, actualDueDate\)/);
+});

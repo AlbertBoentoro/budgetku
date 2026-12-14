@@ -651,6 +651,7 @@ export function TransactionForm({
               <TransactionDateField
                 id={dateId}
                 name="transaction_at"
+                variant="navigator"
                 value={transactionAt}
                 required
                 disabled={busy}
