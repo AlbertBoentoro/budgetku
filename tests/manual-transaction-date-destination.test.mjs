@@ -40,3 +40,23 @@ test("transfer account choices are mutually exclusive in both directions",()=>{
  assert.match(form,/accounts\.filter\(\(a\) => a\.id !== accountId\)/);
  assert.match(form,/\[accounts, isTransfer, destinationAccountId\]/);
 });
+
+
+test("manual transaction and estimated dates remain independently required with actual native submit values",()=>{
+ const form=read("components/finance/transaction-form.tsx");
+ const field=read("components/transactions/transaction-date-field.tsx");
+ assert.match(form,/name="transaction_at"/);
+ assert.match(form,/name="debt_due_date"/);
+ assert.match(form,/data\.get\("transaction_at"\)/);
+ assert.match(form,/data\.get\("debt_due_date"\)/);
+ assert.match(form,/validateClient\(actualDate, actualDueDate\)/);
+ assert.match(form,/!isValidTransactionDate\(debtDueDate\)/);
+ assert.match(form,/placeholder="Pilih tanggal"/);
+ assert.match(form,/placeholder="Pilih tanggal estimasi"/);
+ assert.match(field,/type="date"/);
+ assert.match(field,/onInput=\{sync\}/);
+ assert.match(field,/onChange=\{sync\}/);
+ assert.match(field,/h-11 w-full min-w-0 max-w-full/);
+ assert.match(field,/absolute inset-0/);
+ assert.match(field,/\{valid \? formatter\.format/);
+});
