@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { CheckCircle2, CircleAlert, X } from "lucide-react";
+import { Check, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 const TOAST_DURATION_MS = 5500;
 
@@ -52,14 +53,23 @@ function ToastRow({ item, dismiss }: { item: Toast; dismiss: (id: number) => voi
     const timer = window.setTimeout(() => dismiss(item.id), TOAST_DURATION_MS);
     return () => window.clearTimeout(timer);
   }, [item.id, dismiss]);
-  const Glyph = item.tone === "success" ? CheckCircle2 : CircleAlert;
+  const isSuccess = item.tone === "success";
+  const Glyph = isSuccess ? Check : X;
   return (
-    <div className="pointer-events-auto flex min-w-0 items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-3 text-on-surface shadow-sm">
-      <Glyph aria-hidden="true" className={item.tone === "success" ? "size-5 shrink-0 text-income" : "size-5 shrink-0 text-expense"} />
-      <div role={item.tone === "error" ? "alert" : "status"} className="min-w-0 flex-1 break-words text-body-sm font-medium">
-        <span className="sr-only">{item.tone === "success" ? "Berhasil: " : "Gagal: "}</span>{item.message}
+    <div className={cn(
+      "pointer-events-auto flex min-w-0 items-center gap-3 rounded-xl p-3 text-white shadow-sm",
+      isSuccess ? "bg-green-800" : "bg-red-700",
+    )}>
+      <span aria-hidden="true" className={cn(
+        "flex size-6 shrink-0 items-center justify-center rounded-full bg-white",
+        isSuccess ? "text-green-800" : "text-red-700",
+      )}>
+        <Glyph className="size-4" strokeWidth={2.5} />
+      </span>
+      <div role={isSuccess ? "status" : "alert"} className="min-w-0 flex-1 break-words text-body-sm font-medium">
+        <span className="sr-only">{isSuccess ? "Berhasil: " : "Gagal: "}</span>{item.message}
       </div>
-      <button type="button" aria-label="Tutup notifikasi" className="flex size-11 shrink-0 items-center justify-center rounded-lg text-on-surface-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => dismiss(item.id)}><X aria-hidden="true" className="size-5" /></button>
+      <button type="button" aria-label="Tutup notifikasi" className="flex size-11 shrink-0 items-center justify-center rounded-lg text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white" onClick={() => dismiss(item.id)}><X aria-hidden="true" className="size-5" /></button>
     </div>
   );
 }

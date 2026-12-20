@@ -48,3 +48,14 @@ test("success and error toasts both expire without touch hover or focus traps",(
  assert.match(row,/aria-label="Tutup notifikasi"/);
  assert.match(read("components/finance/transaction-form.tsx"),/setFieldErrors\(errors\)/);
 });
+
+test("toast outcomes use solid backgrounds and high-contrast white feedback",()=>{
+ const source=read("components/shared/toast-provider.tsx");
+ const row=source.slice(source.indexOf("function ToastRow("),source.indexOf("export function useToast"));
+ assert.match(row,/text-white[^"]*shadow-sm/);
+ assert.match(row,/isSuccess \? "bg-green-800" : "bg-red-700"/);
+ assert.match(row,/isSuccess \? Check : X/);
+ assert.match(row,/rounded-full bg-white/);
+ assert.match(row,/role=\{isSuccess \? "status" : "alert"\}/);
+ assert.match(row,/focus-visible:ring-white/);
+});
