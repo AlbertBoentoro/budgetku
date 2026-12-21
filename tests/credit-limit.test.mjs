@@ -48,3 +48,14 @@ test("successful creation clears all account and credit fields", () => {
   const reset = source.split('if (result.ok) {')[1].split('router.push')[0];
   for (const value of ['setName("")', 'setAccountType(ACCOUNT_TYPES[0].value)', 'setBalanceInput("")', 'setStatementDay("")', 'setDueDay("")']) assert.ok(reset.includes(value), value);
 });
+
+test("credit and PayLater due day is optional and directly selectable", () => {
+  const source = readFileSync(new URL("../components/finance/account-form.tsx", import.meta.url), "utf8");
+  const picker = source.split("Tanggal jatuh tempo")[1].split("</fieldset>")[0];
+  assert.doesNotMatch(picker, /<select/);
+  assert.match(picker, /grid-cols-7/);
+  assert.match(picker, /length: 31/);
+  assert.match(picker, /aria-pressed=\{selected\}/);
+  assert.ok(picker.includes("setDueDay(day)"));
+  assert.ok(picker.includes('setDueDay("")'));
+});
