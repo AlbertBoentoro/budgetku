@@ -415,6 +415,9 @@ export type Database = {
           provider: string
           status: string
           sync_cursor: string | null
+          push_history_id: string | null
+          push_watch_expires_at: string | null
+          push_last_success_at: string | null
           updated_at: string
           user_id: string
         }
@@ -427,6 +430,9 @@ export type Database = {
           provider?: string
           status?: string
           sync_cursor?: string | null
+          push_history_id?: string | null
+          push_watch_expires_at?: string | null
+          push_last_success_at?: string | null
           updated_at?: string
           user_id: string
         }
@@ -439,6 +445,9 @@ export type Database = {
           provider?: string
           status?: string
           sync_cursor?: string | null
+          push_history_id?: string | null
+          push_watch_expires_at?: string | null
+          push_last_success_at?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -877,6 +886,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_gmail_import_atomic: {
+        Args: { p_import_id: string; p_type: string; p_amount: number; p_account_id: string; p_destination_account_id: string | null; p_category_id: string | null; p_date: string; p_description: string | null; p_merchant: string | null }
+        Returns: string
+      }
       consume_action_limit_v1: { Args: { p_action: string }; Returns: number }
       create_debt_v1: { Args: { p_id: string; p_kind: string; p_account: string; p_amount: number; p_date: string; p_due: string; p_counterparty: string; p_description: string | null }; Returns: string }
       settle_debt_v1: { Args: { p_origin: string; p_account: string; p_date: string }; Returns: string }

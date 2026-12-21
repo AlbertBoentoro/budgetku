@@ -6,11 +6,12 @@ function file(path) {
   return readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 }
 
-test("backup and reminders have separate once-daily Jakarta schedules", () => {
+test("backup, reminders and Gmail renewal have separate once-daily Jakarta schedules", () => {
   const jobs = JSON.parse(file("vercel.json")).crons;
   assert.deepEqual(jobs, [
     { path: "/api/cron/settings", schedule: "0 13 * * *" },
     { path: "/api/cron/backup", schedule: "0 17 * * *" },
+    { path: "/api/cron/gmail", schedule: "0 2 * * *" },
   ]);
   const backup = file("app/api/cron/backup/route.ts");
   const reminders = file("app/api/cron/settings/route.ts");
