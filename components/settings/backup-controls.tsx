@@ -1,4 +1,5 @@
 "use client";
+import { useRetryClock } from "@/components/shared/use-retry-clock";
 import { useToast } from "@/components/shared/toast-provider";
 
 
@@ -15,11 +16,18 @@ export function BackupControls({ hasBackup }: { hasBackup: boolean }) {
   const [pending, setPending] = useState(false);
   const router = useRouter();
   const toast = useToast();
+  const retry = useRetryClock();
 
   async function createBackup() {
+    if (!retry.begin()) return;
     setPending(true);
     try {
       const response = await fetch("/api/settings/backup", { method: "POST" });
+      const waitMessage = retry.fromResponse(response);
+      if (waitMessage) {
+        toast({ tone: "error", message: waitMessage });
+        return;
+      }
       if (!response.ok) {
         toast({ tone: "error", message: "Cadangan gagal dibuat. Coba lagi." });
         return;
@@ -31,6 +39,7 @@ export function BackupControls({ hasBackup }: { hasBackup: boolean }) {
     } catch {
       toast({ tone: "error", message: "Cadangan gagal dibuat karena koneksi terputus." });
     } finally {
+      retry.finish();
       setPending(false);
     }
   }
@@ -39,10 +48,10 @@ export function BackupControls({ hasBackup }: { hasBackup: boolean }) {
     <div aria-label="Cadangan manual"
       className="flex flex-col gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4">
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button type="button" onClick={createBackup} disabled={pending}
+        <Button type="button" onClick={createBackup} disabled={pending || Boolean(retry.label)}
           className="h-11 w-full sm:flex-1">
           <Icon name="backup" size={19} />
-          {pending ? "Membuat cadangan..." : "Cadangkan sekarang"}
+          {retry.label || (pending ? "Membuat cadangan..." : "Cadangkan sekarang")}
         </Button>
         {hasBackup ? (
           <Button asChild variant="outline" className="h-11 w-full sm:flex-1">

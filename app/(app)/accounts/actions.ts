@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
-import { validateAccountInput } from "@/lib/account-types";
+import { creditFields, isCreditAccount, type CreditSettings, validateAccountInput } from "@/lib/account-types";
 import { accountNameChanged, normalizeAccountName } from "@/lib/account-name";
 import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
 import { computeAccountBalances } from "@/lib/accounts";
 import { openingBalanceForTarget, runningBalanceFromOpening } from "@/lib/account-balance-adjustment";
 
-export interface AccountFormInput {
+export interface AccountFormInput extends CreditSettings {
   name: string;
   account_type: string;
   // On create: opening balance. On edit: requested current balance.
@@ -79,6 +79,7 @@ export async function createAccount(
     user_id: user.id,
     name: input.name.trim().replace(/\s+/g, " "),
     account_type: accountType,
+    ...creditFields(input),
     initial_balance: input.initial_balance,
     // Keep the legacy database field consistent with the all-accounts rule.
     include_in_total: true,
@@ -132,7 +133,7 @@ export async function updateAccount(
   // must not force the user to rename an unrelated historic account.
   const { data: currentAccount, error: currentError } = await supabase
     .from("accounts")
-    .select("name, initial_balance")
+    .select("name, initial_balance, account_type")
     .eq("id", id)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -168,7 +169,12 @@ export async function updateAccount(
       Math.round(input.expected_current_balance * 100)) {
     return { ok: false, message: "Saldo rekening sudah berubah. Muat ulang halaman sebelum menyimpan." };
   }
-  const adjustedOpening = openingBalanceForTarget(input.initial_balance, transactionNet);
+  if (isCreditAccount(accountType) !== isCreditAccount(currentAccount.account_type)) {
+    return { ok: false, message: "Buat rekening terpisah untuk beralih antara rekening biasa dan kredit." };
+  }
+  const adjustedOpening = isCreditAccount(accountType)
+    ? currentAccount.initial_balance
+    : openingBalanceForTarget(input.initial_balance, transactionNet);
   if (adjustedOpening === null) {
     return {
       ok: false, message: "Saldo saat ini tidak valid atau terlalu besar.",
@@ -181,6 +187,7 @@ export async function updateAccount(
     .update({
       name: input.name.trim().replace(/\s+/g, " "),
       account_type: accountType,
+      ...creditFields(input),
       initial_balance: adjustedOpening,
       // Keep the legacy database field consistent with the all-accounts rule.
       include_in_total: true,
