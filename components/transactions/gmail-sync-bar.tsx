@@ -89,6 +89,9 @@ export function GmailSyncBar({
             </p>
           </div>
         </div>
+        {demo && (
+          <Link className="text-body-sm underline" href="/settings/gmail">Pengaturan Gmail</Link>
+        )}
         {connected || demo ? (
           <Button
             type="button"
