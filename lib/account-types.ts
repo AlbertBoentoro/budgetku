@@ -55,7 +55,7 @@ export function creditFields(input: CreditSettings & { account_type: string }) {
   const credit = isCreditAccount(input.account_type);
   return {
     credit_limit: credit ? input.credit_limit ?? null : null,
-    statement_day: credit ? input.statement_day ?? null : null,
+    statement_day: input.account_type === "credit_card" ? input.statement_day ?? null : null,
     due_day: credit ? input.due_day ?? null : null,
   };
 }
@@ -102,6 +102,7 @@ export function validateAccountInput(input: AccountInputFields): {
     }
     if (input.initial_balance !== 0) fieldErrors.initial_balance = "Saldo awal kredit harus nol.";
     for (const key of ["statement_day", "due_day"] as const) {
+      if (key === "statement_day" && accountType !== "credit_card") continue;
       const day = input[key];
       if (day != null && (!Number.isInteger(day) || day < 1 || day > 31)) {
         fieldErrors[key] = "Pilih tanggal 1 sampai 31.";

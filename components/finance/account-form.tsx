@@ -139,7 +139,7 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
         initial_balance: credit ? 0 : balance,
         ...(credit ? {
           credit_limit: balance,
-          statement_day: statementDay ? Number(statementDay) : null,
+          statement_day: accountType === "credit_card" && statementDay ? Number(statementDay) : null,
           due_day: dueDay ? Number(dueDay) : null,
         } : {}),
         ...(mode === "edit" ? { expected_current_balance: initialValues?.current_balance } : {}),
@@ -277,9 +277,9 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
       {credit && (
         <fieldset className="min-w-0">
           <legend className="mb-2 text-sm font-medium">Jadwal bulanan (opsional)</legend>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className={accountType === "credit_card" ? "grid grid-cols-1 gap-3 sm:grid-cols-2" : "grid grid-cols-1"}>
             {([
-              ["Tanggal cetak tagihan", statementDay, setStatementDay],
+              ...(accountType === "credit_card" ? [["Tanggal tagihan terbit", statementDay, setStatementDay] as const] : []),
               ["Tanggal jatuh tempo", dueDay, setDueDay],
             ] as const).map(([title, value, setDay]) => (
               <label key={title} className="flex min-w-0 flex-col gap-2 text-sm">

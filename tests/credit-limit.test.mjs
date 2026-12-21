@@ -12,7 +12,10 @@ for (const account_type of ["credit_card", "paylater"]) {
       assert.ok(errors({credit_limit}).credit_limit);
     }
     assert.ok(errors({initial_balance:5000000}).initial_balance);
-    assert.ok(errors({statement_day:0}).statement_day);
+    assert.equal(Boolean(errors({statement_day:0}).statement_day), account_type === "credit_card");
+    const settings = creditFields({...input, statement_day:12, due_day:27});
+    assert.equal(settings.statement_day, account_type === "credit_card" ? 12 : null);
+    assert.equal(settings.due_day, 27);
     assert.ok(errors({due_day:32}).due_day);
     assert.equal(creditFields(input).credit_limit, 5000000);
     assert.equal(creditFields({...input, account_type:"bank"}).credit_limit, null);

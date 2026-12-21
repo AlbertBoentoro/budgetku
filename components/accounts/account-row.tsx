@@ -56,7 +56,7 @@ function CreditDetail({ credit, balance }: { credit: NonNullable<AccountRowView[
         {excess ? "Melebihi limit " + rupiah.format(excess) : "Sisa limit " + rupiah.format(remaining)}
       </p>
       {(credit.statement || credit.due) && <p className="text-label-xs">
-        {[credit.statement && "Cetak tanggal " + credit.statement, credit.due && "Jatuh tempo tanggal " + credit.due].filter(Boolean).join(" · ")}
+        {[credit.statement && "Tagihan terbit tanggal " + credit.statement, credit.due && "Jatuh tempo tanggal " + credit.due].filter(Boolean).join(" · ")}
       </p>}
     </div>
   );
