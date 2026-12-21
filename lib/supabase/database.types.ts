@@ -125,6 +125,9 @@ export type Database = {
       accounts: {
         Row: {
           account_type: string
+          credit_limit: number | null
+          statement_day: number | null
+          due_day: number | null
           color: string | null
           created_at: string
           currency: string
@@ -139,6 +142,9 @@ export type Database = {
         }
         Insert: {
           account_type: string
+          credit_limit: number | null
+          statement_day: number | null
+          due_day: number | null
           color?: string | null
           created_at?: string
           currency?: string
@@ -153,6 +159,9 @@ export type Database = {
         }
         Update: {
           account_type?: string
+          credit_limit?: number | null
+          statement_day?: number | null
+          due_day?: number | null
           color?: string | null
           created_at?: string
           currency?: string

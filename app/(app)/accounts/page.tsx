@@ -39,7 +39,7 @@ export default function AccountsPage() {
 // Maps an account row to the serializable per-row view model the client
 // components render. The glyph comes from the Material Symbols map (this screen
 // is lucide-free); the label/accent come from the shared account-type meta.
-function toRowView(account: AccountRow, balance: number): AccountRowView {
+function toRowView(account: AccountRow, balance: number, incomplete: boolean): AccountRowView {
   const meta = getAccountTypeMeta(account.account_type);
   return {
     id: account.id,
@@ -49,6 +49,9 @@ function toRowView(account: AccountRow, balance: number): AccountRowView {
     accent: meta.accent,
     balance,
     archived: account.is_archived,
+    credit: account.credit_limit == null || incomplete ? undefined : {
+      limit: account.credit_limit, statement: account.statement_day, due: account.due_day,
+    },
   };
 }
 
@@ -152,13 +155,13 @@ async function AccountsContent() {
       glyph: accountTypeGlyph(type),
       accent: meta.accent,
       subtotal,
-      rows: rows.map((account) => toRowView(account, balanceOf(account))),
+      rows: rows.map((account) => toRowView(account, balanceOf(account), balancesIncomplete)),
     };
   });
 
   const archived = accounts
     .filter((a) => a.is_archived)
-    .map((account) => toRowView(account, balanceOf(account)));
+    .map((account) => toRowView(account, balanceOf(account), balancesIncomplete));
 
   return (
     <div className="flex flex-col gap-6">

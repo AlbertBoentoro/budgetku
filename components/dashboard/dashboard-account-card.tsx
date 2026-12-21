@@ -11,6 +11,7 @@ const ACCOUNT_TYPE_GLYPH: Record<string, string> = {
   bank: "account_balance",
   ewallet: "account_balance_wallet",
   credit_card: "credit_card",
+  paylater: "credit_card",
   savings: "savings",
   investment: "trending_up",
 };

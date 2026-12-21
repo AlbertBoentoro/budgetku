@@ -88,6 +88,9 @@ async function EditAccountContent({ params }: EditAccountPageProps) {
     account_type: canonicalAccountType(account.account_type),
     initial_balance: account.initial_balance,
     current_balance: currentBalance,
+    credit_limit: account.credit_limit,
+    statement_day: account.statement_day,
+    due_day: account.due_day,
   };
 
   // Bound server action: the id is fixed server-side, the client only sends

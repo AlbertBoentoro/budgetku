@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
+import { isCreditAccount, type CreditSettings } from "@/lib/account-types";
 import { ACCOUNT_TYPES, isAccountType } from "@/lib/accounts";
 import {
   applyOpeningBalanceEdit,
@@ -18,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export interface AccountFormInitialValues {
+export interface AccountFormInitialValues extends CreditSettings {
   name: string;
   account_type: string;
   initial_balance: number;
@@ -33,7 +34,7 @@ interface AccountFormProps {
 }
 
 type FieldErrors = Partial<
-  Record<"name" | "account_type" | "initial_balance", string>
+  Record<"name" | "account_type" | "initial_balance" | keyof CreditSettings, string>
 >;
 
 export function AccountForm({ mode, action, initialValues, cancelHref = "/accounts" }: AccountFormProps) {
@@ -45,9 +46,13 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
   const [accountType, setAccountType] = useState(
     initialValues?.account_type ?? ACCOUNT_TYPES[0].value,
   );
+  const credit = isCreditAccount(accountType);
+  const [statementDay, setStatementDay] = useState(String(initialValues?.statement_day ?? ""));
+  const [dueDay, setDueDay] = useState(String(initialValues?.due_day ?? ""));
   // In edit mode display the running balance, not the stored opening anchor.
   // It is still formatted and parsed by the same IDR input helpers.
   const [balanceInput, setBalanceInput] = useState(
+    credit ? (initialValues?.credit_limit ? openingBalanceInputFromValue(initialValues.credit_limit) : "") :
     initialValues
       ? openingBalanceInputFromValue(
           mode === "edit" ? initialValues.current_balance ?? initialValues.initial_balance
@@ -112,7 +117,9 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
       errors.account_type = "Pilih jenis rekening yang tersedia.";
     }
     const balance = parseOpeningBalanceInput(balanceInput);
-    if (balance === null) {
+    if (credit && (!balance || balance > 1_000_000_000_000)) {
+      errors.credit_limit = "Masukkan limit di atas Rp0 hingga Rp1 triliun.";
+    } else if (balance === null) {
       errors.initial_balance = mode === "edit"
         ? "Saldo saat ini harus berupa angka yang valid."
         : "Saldo awal harus berupa angka yang valid.";
@@ -127,7 +134,12 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
       input: {
         name: trimmedName,
         account_type: accountType,
-        initial_balance: balance,
+        initial_balance: credit ? 0 : balance,
+        ...(credit ? {
+          credit_limit: balance,
+          statement_day: statementDay ? Number(statementDay) : null,
+          due_day: dueDay ? Number(dueDay) : null,
+        } : {}),
         ...(mode === "edit" ? { expected_current_balance: initialValues?.current_balance } : {}),
       },
     };
@@ -185,14 +197,18 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
         <select
           id={typeId}
           value={accountType}
-          onChange={(e) => setAccountType(e.target.value)}
+          onChange={(e) => {
+            if (credit !== isCreditAccount(e.target.value)) setBalanceInput("");
+            setAccountType(e.target.value);
+            setFieldErrors({});
+          }}
           aria-invalid={fieldErrors.account_type ? true : undefined}
           aria-describedby={fieldErrors.account_type ? typeErrId : undefined}
           className={cn(
             "flex h-11 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
           )}
         >
-          {ACCOUNT_TYPES.map((t) => (
+          {ACCOUNT_TYPES.filter(t => mode === "create" || isCreditAccount(t.value) === credit).map((t) => (
             <option key={t.value} value={t.value}>
               {t.label}
             </option>
@@ -207,7 +223,7 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
 
       <div className="flex flex-col gap-2">
         <Label htmlFor={balanceId}>
-          {mode === "edit" ? "Saldo saat ini" : "Saldo awal"}
+          {credit ? "Total limit" : mode === "edit" ? "Saldo saat ini" : "Saldo awal"}
         </Label>
         <Input
           id={balanceId}
@@ -218,23 +234,47 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
           autoComplete="off"
           className="h-11 tabular-nums"
           placeholder="Rp 0 atau Rp 0,41"
-          aria-invalid={fieldErrors.initial_balance ? true : undefined}
+          aria-invalid={fieldErrors.credit_limit || fieldErrors.initial_balance ? true : undefined}
           aria-describedby={
-            fieldErrors.initial_balance ? balanceErrId : undefined
+            fieldErrors.credit_limit || fieldErrors.initial_balance ? balanceErrId : undefined
           }
         />
-        {mode === "edit" ? (
+        {credit ? (
+          <p className="text-sm text-muted-foreground">
+            Limit tidak menambah saldo bersih. Catat belanja sesuai tanggal pembelian dan bayar melalui Transfer ke rekening ini.
+          </p>
+        ) : mode === "edit" ? (
           <p className="text-sm text-muted-foreground">
             Saldo sudah termasuk seluruh transaksi. Perubahan saldo akan tercatat sebagai Penyesuaian Saldo di riwayat Transaksi tanpa menghapus transaksi lama.
           </p>
         ) : null}
-        {fieldErrors.initial_balance ? (
+        {fieldErrors.credit_limit || fieldErrors.initial_balance ? (
           <p id={balanceErrId} role="alert" className="text-sm text-expense">
-            {fieldErrors.initial_balance}
+            {fieldErrors.credit_limit || fieldErrors.initial_balance}
           </p>
         ) : null}
       </div>
 
+      {credit && (
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-sm font-medium">Jadwal bulanan (opsional)</legend>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {([
+              ["Tanggal cetak tagihan", statementDay, setStatementDay],
+              ["Tanggal jatuh tempo", dueDay, setDueDay],
+            ] as const).map(([title, value, setDay]) => (
+              <label key={title} className="flex min-w-0 flex-col gap-2 text-sm">
+                {title}
+                <select value={value} onChange={event => setDay(event.target.value)}
+                  className="h-11 w-full rounded-md border border-input bg-transparent px-3 text-base focus-visible:ring-2 focus-visible:ring-ring">
+                  <option value="">Tidak diatur</option>
+                  {Array.from({length: 31}, (_, i) => <option key={i} value={i+1}>{i+1}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       {formError ? (
         <p
           role="alert"

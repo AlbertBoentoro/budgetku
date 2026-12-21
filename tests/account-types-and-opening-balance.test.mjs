@@ -40,9 +40,9 @@ const read = (path) => readFileSync(new URL(path, root), "utf8");
 
 // The values in the CHECK of the staged SQL patch.
 function migrationCheckValues() {
-  const sql = read("docs/sql/2026-11-account-types-align.sql");
-  const check = /ADD CONSTRAINT accounts_account_type_check\s+CHECK \(account_type IN \(([^)]*)\)\)/.exec(sql);
-  assert.ok(check, "CHECK not found in docs/sql/2026-11-account-types-align.sql");
+  const sql = read("docs/sql/2026-12-credit-paylater.sql");
+  const check = /add constraint accounts_account_type_check\s+check \(account_type in \(([^)]*)\)\)/i.exec(sql);
+  assert.ok(check, "CHECK not found in docs/sql/2026-12-credit-paylater.sql");
   return [...check[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
 }
 
@@ -52,7 +52,8 @@ const LIVE_CHECK_BEFORE = ["bank", "cash", "ewallet", "credit_card", "investment
 const validInput = (account_type) => ({
   name: "Rekening demo",
   account_type,
-  initial_balance: 150000,
+  initial_balance: ["credit_card", "paylater"].includes(account_type) ? 0 : 150000,
+  credit_limit: 5000000,
 });
 
 // --- account types ---------------------------------------------------------
@@ -62,7 +63,7 @@ test("the form offers exactly the canonical account types", async () => {
   assert.deepEqual(ACCOUNT_TYPES.map((t) => t.value), [...ACCOUNT_TYPE_VALUES]);
   assert.deepEqual(
     [...ACCOUNT_TYPE_VALUES],
-    ["cash", "bank", "ewallet", "credit_card", "savings", "investment"],
+    ["cash", "bank", "ewallet", "credit_card", "paylater", "savings", "investment"],
   );
 });
 
@@ -83,15 +84,15 @@ test("the patch only widens the live CHECK, so no existing row is rejected", () 
   }
   assert.deepEqual(
     allowed.filter((v) => !LIVE_CHECK_BEFORE.includes(v)),
-    ["savings"],
-    "only savings is new",
+    ["paylater", "savings"],
+    "savings and paylater are new",
   );
 });
 
-test("without the patch, savings is the only canonical type the live CHECK still rejects", () => {
+test("without the patch, savings and paylater are the canonical types the live CHECK still rejects", () => {
   assert.deepEqual(
     ACCOUNT_TYPE_VALUES.filter((v) => !LIVE_CHECK_BEFORE.includes(v)),
-    ["savings"],
+    ["paylater", "savings"],
   );
 });
 

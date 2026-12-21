@@ -5,6 +5,7 @@ import { useToast } from "@/components/shared/toast-provider";
 import { useTransition } from "react";
 import Link from "next/link";
 
+import { creditSummary } from "@/lib/account-types";
 import { cn } from "@/lib/utils";
 import type { AccountAccent } from "@/lib/accounts";
 import {
@@ -34,6 +35,31 @@ export interface AccountRowView {
   accent: AccountAccent;
   balance: number;
   archived: boolean;
+  credit?: { limit: number; statement: number | null; due: number | null };
+}
+
+const rupiah = new Intl.NumberFormat("id-ID", {
+  style: "currency", currency: "IDR", minimumFractionDigits: 0, maximumFractionDigits: 2,
+});
+
+function CreditDetail({ credit, balance }: { credit: NonNullable<AccountRowView["credit"]>; balance: number }) {
+  const { used, remaining, excess } = creditSummary(credit.limit, balance);
+  return (
+    <div className="min-w-0 basis-full space-y-2 text-sm text-on-surface-variant">
+      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 tabular-nums">
+        <span>Terpakai {rupiah.format(used)}</span>
+        <span>Limit {rupiah.format(credit.limit)}</span>
+      </div>
+      <progress aria-label="Pemakaian limit" className="block h-1.5 w-full accent-current"
+        value={Math.min(used, credit.limit)} max={credit.limit} />
+      <p className={cn("font-medium tabular-nums", excess ? "text-expense" : "text-on-surface")}>
+        {excess ? "Melebihi limit " + rupiah.format(excess) : "Sisa limit " + rupiah.format(remaining)}
+      </p>
+      {(credit.statement || credit.due) && <p className="text-label-xs">
+        {[credit.statement && "Cetak tanggal " + credit.statement, credit.due && "Jatuh tempo tanggal " + credit.due].filter(Boolean).join(" · ")}
+      </p>}
+    </div>
+  );
 }
 
 // Icon-only accent, matching the dashboard/account treatment. The colorful
@@ -82,7 +108,7 @@ export function AccountRow({ account, onError }: AccountRowProps) {
   }
 
   return (
-    <li className={cn("flex items-center gap-3 px-4 py-3", account.archived && "opacity-70")}>
+    <li className={cn("flex items-center gap-3 px-4 py-3", account.credit && "flex-wrap", account.archived && "opacity-70")}>
       <Link
         href={`/transactions?account=${encodeURIComponent(account.id)}`}
         aria-label={`Lihat riwayat transaksi ${account.name}`}
@@ -170,6 +196,7 @@ export function AccountRow({ account, onError }: AccountRowProps) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {account.credit && <CreditDetail credit={account.credit} balance={account.balance} />}
     </li>
   );
 }

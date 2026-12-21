@@ -1,7 +1,7 @@
 // Account type values shared by the app and the database (audit F-02).
 //
 // Canonical values the app offers and writes:
-//   cash | bank | ewallet | credit_card | savings | investment
+//   cash | bank | ewallet | credit_card | paylater | savings | investment
 // The database CHECK (docs/sql/2026-11-account-types-align.sql) accepts these
 // plus the legacy "other", which the app still reads but does not offer.
 //
@@ -16,6 +16,7 @@ export const ACCOUNT_TYPE_VALUES = [
   "bank",
   "ewallet",
   "credit_card",
+  "paylater",
   "savings",
   "investment",
 ] as const;
@@ -40,7 +41,32 @@ export function isAccountTypeValue(value: string): value is AccountTypeValue {
   return (ACCOUNT_TYPE_VALUES as readonly string[]).includes(value);
 }
 
-export interface AccountInputFields {
+export function isCreditAccount(type: string) {
+  return type === "credit_card" || type === "paylater";
+}
+
+export type CreditSettings = {
+  credit_limit?: number | null;
+  statement_day?: number | null;
+  due_day?: number | null;
+};
+
+export function creditFields(input: CreditSettings & { account_type: string }) {
+  const credit = isCreditAccount(input.account_type);
+  return {
+    credit_limit: credit ? input.credit_limit ?? null : null,
+    statement_day: credit ? input.statement_day ?? null : null,
+    due_day: credit ? input.due_day ?? null : null,
+  };
+}
+
+export function creditSummary(limit: number, balance: number) {
+  const used = Math.max(0, -Math.round(balance * 100));
+  const available = Math.round(limit * 100) - used;
+  return { used: used / 100, remaining: Math.max(0, available) / 100, excess: Math.max(0, -available) / 100 };
+}
+
+export interface AccountInputFields extends CreditSettings {
   name: string;
   account_type: string;
   initial_balance: number;
@@ -70,5 +96,17 @@ export function validateAccountInput(input: AccountInputFields): {
     fieldErrors.initial_balance = "Saldo awal harus berupa angka yang valid.";
   }
 
+  if (isCreditAccount(accountType)) {
+    if (!isValidIdrAmount(input.credit_limit) || input.credit_limit > 1_000_000_000_000) {
+      fieldErrors.credit_limit = "Masukkan limit di atas Rp0 hingga Rp1 triliun.";
+    }
+    if (input.initial_balance !== 0) fieldErrors.initial_balance = "Saldo awal kredit harus nol.";
+    for (const key of ["statement_day", "due_day"] as const) {
+      const day = input[key];
+      if (day != null && (!Number.isInteger(day) || day < 1 || day > 31)) {
+        fieldErrors[key] = "Pilih tanggal 1 sampai 31.";
+      }
+    }
+  }
   return { fieldErrors, accountType };
 }

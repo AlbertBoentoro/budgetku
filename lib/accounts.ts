@@ -99,6 +99,7 @@ export const ACCOUNT_TYPES = [
     icon: CreditCard,
     accent: "rose",
   },
+  { value: "paylater", label: "PayLater", icon: CreditCard, accent: "violet" },
   { value: "savings", label: "Tabungan", icon: PiggyBank, accent: "emerald" },
   {
     value: "investment",
