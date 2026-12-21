@@ -26,7 +26,7 @@ export interface DuplicateTransaction {
   description: string | null;
 }
 
-function SelectionScreen({
+export function SelectionScreen({
   title,
   subtitle,
   onBack,

@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import Link from "next/link";
+import { Suspense } from "react";
 import { connection } from "next/server";
 
 import { createClient } from "@/lib/supabase/server";
@@ -67,17 +67,12 @@ async function NewTransactionContent() {
     supabase.from("transactions").select("debt_due_date").eq("user_id",user.id).limit(1),
   ]);
 
-  // A transaction needs a source account. Without one, point the user to add a
-  // rekening first instead of rendering a form that cannot be submitted.
-  if (accounts.length === 0) {
-    return <NoAccountsState />;
-  }
-
   return (
     <TransactionForm
       mode="create"
       defaultTransactionDate={jakartaDate(new Date())}
       allowDebt={!debtSchema.error}
+      allowAccountCreation
       action={createTransaction}
       accounts={accounts}
       incomeCategories={incomeCategories}
@@ -97,19 +92,6 @@ function NewFormSkeleton() {
           <div className="h-11 w-full rounded-md bg-muted" />
         </div>
       ))}
-    </div>
-  );
-}
-
-function NoAccountsState() {
-  return (
-    <div className="flex flex-col items-center gap-4 py-10 text-center">
-      <p className="max-w-xs text-sm text-muted-foreground">
-        Tambahkan rekening terlebih dahulu sebelum mencatat transaksi.
-      </p>
-      <Button asChild className="h-11">
-        <Link href="/accounts/new">Tambah rekening</Link>
-      </Button>
     </div>
   );
 }

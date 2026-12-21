@@ -2,6 +2,8 @@
 
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { AccountForm } from "@/components/finance/account-form";
+import { createAccount } from "@/app/(app)/accounts/actions";
 import { useToast } from "@/components/shared/toast-provider";
 import { isDebtOpeningType, jakartaDate } from "@/lib/transactions/debt-lifecycle";
 
@@ -32,6 +34,7 @@ import { TransactionFieldRow } from "@/components/transactions/transaction-field
 import { TransactionSelect } from "@/components/transactions/transaction-select";
 import { ToggleSwitch } from "@/components/transactions/toggle-switch";
 import {
+  SelectionScreen,
   TransactionCategoryScreen,
   TransactionDuplicateScreen,
   type DuplicateTransaction,
@@ -63,6 +66,7 @@ interface TransactionFormProps {
   // limited form; only the server action differs. Gmail has no recurring API.
   allowRecurring?: boolean;
   allowDebt?: boolean;
+  allowAccountCreation?: boolean;
   submitText?: string;
   onSuccess?: () => void;
   onCancel?: () => void;
@@ -98,13 +102,14 @@ function toDateInputValue(value: string | undefined): string {
 export function TransactionForm({
   mode,
   action,
-  accounts,
+  accounts: initialAccounts,
   incomeCategories,
   expenseCategories,
   initialValues,
   defaultTransactionDate,
   allowRecurring = true,
   allowDebt = false,
+  allowAccountCreation = false,
   submitText,
   onSuccess,
   onCancel,
@@ -119,6 +124,12 @@ export function TransactionForm({
   // Reuse across retries. A failed network response cannot cause a second
   // recurring charge if the first request actually committed on the server.
   const recurringRequestId = useRef<string | null>(null);
+
+  const [createdAccounts, setCreatedAccounts] = useState<AccountRow[]>([]);
+  const accounts = useMemo(() => [
+    ...initialAccounts,
+    ...createdAccounts.filter(account => !initialAccounts.some(existing => existing.id === account.id)),
+  ], [initialAccounts, createdAccounts]);
 
   const initialType: string =
     initialValues && isTransactionType(initialValues.transaction_type)
@@ -181,14 +192,18 @@ export function TransactionForm({
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [activeScreen, setActiveScreen] = useState<"category" | "duplicate" | null>(null);
+  type Screen = "category" | "duplicate" | "account-source" | "account-destination";
+  const [activeScreen, setActiveScreen] = useState<Screen | null>(null);
+  const activeScreenRef = useRef<Screen | null>(null);
+  const accountCreateAttempt = useRef(0);
+  const [accountAttempt, setAccountAttempt] = useState(0);
   const [duplicateSource, setDuplicateSource] = useState<string | null>(null);
 
   // A picker behaves as a separate full-screen page without unmounting the form
   // or losing the amount, account, merchant and recurrence inputs. Browser Back
   // closes it as well as the visible back button.
   useEffect(() => {
-    const onPopState = () => setActiveScreen(null);
+    const onPopState = () => { activeScreenRef.current = null; setActiveScreen(null); };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
@@ -207,14 +222,20 @@ export function TransactionForm({
     };
   }, [activeScreen]);
 
-  function openSelectionScreen(screen: "category" | "duplicate") {
+  function openSelectionScreen(screen: Screen) {
+    activeScreenRef.current = screen;
+    if (screen === "account-source" || screen === "account-destination") {
+      accountCreateAttempt.current += 1;
+      setAccountAttempt(accountCreateAttempt.current);
+    }
     setActiveScreen(screen);
     window.history.pushState({ budgetkuPicker: screen }, "",
-      screen === "category" ? "#pilih-kategori" : "#duplikat-transaksi");
+      screen === "category" ? "#pilih-kategori" : screen === "duplicate" ? "#duplikat-transaksi" : "#tambah-rekening");
   }
 
   function closeSelectionScreen() {
     if (!activeScreen) return;
+    activeScreenRef.current = null;
     setActiveScreen(null);
     if (window.history.state?.budgetkuPicker) {
       window.history.back();
@@ -269,14 +290,23 @@ export function TransactionForm({
     [incomeCategories, expenseCategories, createdCategories],
   );
 
+  // Put accounts created in this draft first so the selected chip is visible,
+  // without changing the default account used by the transaction reset.
+  const pickerAccounts = useMemo(() => {
+    const newestIds = [...createdAccounts].reverse().map(account => account.id);
+    const latest = newestIds.flatMap(id => accounts.filter(account => account.id === id));
+    return [...latest, ...accounts.filter(account => !newestIds.includes(account.id))];
+  }, [accounts, createdAccounts]);
   const sourceOptions = useMemo(
-    () => isTransfer ? accounts.filter((a) => a.id !== destinationAccountId) : accounts,
-    [accounts, isTransfer, destinationAccountId],
+    () => isTransfer ? pickerAccounts.filter((a) => a.id !== destinationAccountId) : pickerAccounts,
+    [pickerAccounts, isTransfer, destinationAccountId],
   );
   const destinationOptions = useMemo(
-    () => accounts.filter((a) => a.id !== accountId),
-    [accounts, accountId],
+    () => pickerAccounts.filter((a) => a.id !== accountId),
+    [pickerAccounts, accountId],
   );
+  const sourcePickerRef = useRef<HTMLDivElement>(null);
+  const destinationPickerRef = useRef<HTMLDivElement>(null);
 
   // Type-dependent hero label. Transfer has no income/expense direction.
   const amountLabel = isDebt
@@ -429,6 +459,20 @@ export function TransactionForm({
     if (nextAccountId === destinationAccountId) {
       setDestinationAccountId("");
     }
+  }
+
+  function handleCreatedAccount(account: AccountRow, screen: Screen, attempt: number) {
+    setCreatedAccounts(previous => previous.some(existing => existing.id === account.id) ? previous : [...previous, account]);
+    if (activeScreenRef.current !== screen || accountCreateAttempt.current !== attempt) return;
+    if (screen === "account-destination") {
+      setDestinationAccountId(account.id);
+      setFieldErrors(prev => ({ ...prev, destination_account_id: undefined }));
+      destinationPickerRef.current?.scrollTo({ left: 0 });
+    } else {
+      handleAccountChange(account.id);
+      sourcePickerRef.current?.scrollTo({ left: 0 });
+    }
+    closeSelectionScreen();
   }
 
   // Client-side validation mirroring validate() in actions.ts so errors show
@@ -768,6 +812,7 @@ export function TransactionForm({
           ) : null}
         >
           <div
+            ref={sourcePickerRef}
             role="group"
             aria-labelledby={accountFieldId}
             aria-describedby={fieldErrors.account_id ? accountErrId : undefined}
@@ -793,6 +838,13 @@ export function TransactionForm({
               );
             })}
           </div>
+          {allowAccountCreation && (
+            <Button type="button" variant="outline" className="h-11 self-start gap-2" disabled={busy}
+              onClick={() => openSelectionScreen("account-source")}>
+              <Icon name="add" size={18} />
+              Tambah rekening
+            </Button>
+          )}
         </TransactionFieldRow>
 
         {isTransfer ? (
@@ -813,6 +865,7 @@ export function TransactionForm({
             }
           >
           <div
+            ref={destinationPickerRef}
             role="group"
             aria-labelledby={destinationFieldId}
             aria-describedby={fieldErrors.destination_account_id ? destinationErrId : undefined}
@@ -839,6 +892,13 @@ export function TransactionForm({
               );
             })}
           </div>
+            {allowAccountCreation && (
+              <Button type="button" variant="outline" className="h-11 self-start gap-2" disabled={busy}
+                aria-label="Tambah rekening tujuan" onClick={() => openSelectionScreen("account-destination")}>
+                <Icon name="add" size={18} />
+                Tambah rekening
+              </Button>
+            )}
             {destinationOptions.length === 0 && <p className="text-body-sm text-on-surface-variant">Tambahkan rekening lain untuk melakukan transfer.</p>}
           </TransactionFieldRow>
         ) : !isDebt ? (
@@ -1086,6 +1146,15 @@ export function TransactionForm({
         ) : null}
       </div>
       </form>
+
+      {allowAccountCreation && (activeScreen === "account-source" || activeScreen === "account-destination") ? (
+        <SelectionScreen title="Tambah rekening" onBack={closeSelectionScreen}>
+          <AccountForm mode="create" action={createAccount}
+            onCancel={closeSelectionScreen}
+            onCreated={account => handleCreatedAccount(account, activeScreen, accountAttempt)}
+          />
+        </SelectionScreen>
+      ) : null}
 
       {activeScreen === "category" ? (
         <TransactionCategoryScreen
