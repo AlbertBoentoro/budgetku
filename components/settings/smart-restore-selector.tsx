@@ -1,4 +1,5 @@
 "use client";
+import { useRetryClock } from "@/components/shared/use-retry-clock";
 import { useToast } from "@/components/shared/toast-provider";
 
 
@@ -39,6 +40,7 @@ export function SmartRestoreSelector({
   plan: SmartRestorePreview;
 }) {
   const toast = useToast();
+  const retry = useRetryClock();
   const [selected, setSelected] = useState<string[]>([]);
   const [review, setReview] = useState(false);
   const [confirmation, setConfirmation] = useState("");
@@ -57,6 +59,7 @@ export function SmartRestoreSelector({
   async function apply() {
     if (!review || confirmation !== CONFIRMATION || selected.length === 0 ||
       pending || complete) return;
+    if (!retry.begin()) return;
     setPending(true);
     setError("");
     try {
@@ -73,6 +76,11 @@ export function SmartRestoreSelector({
           confirmation,
         }),
       });
+      const waitMessage = retry.fromResponse(response);
+      if (waitMessage) {
+        toast({ tone: "error", message: waitMessage });
+        return;
+      }
       const payload: unknown = await response.json();
       if (!response.ok) {
         const reason = payload && typeof payload === "object" && "error" in payload
@@ -92,6 +100,7 @@ export function SmartRestoreSelector({
       setReview(false);
       setConfirmation("");
     } finally {
+      retry.finish();
       setPending(false);
     }
   }
@@ -179,8 +188,8 @@ export function SmartRestoreSelector({
                 onChange={event => setConfirmation(event.target.value)}
                 className="min-h-11 w-full rounded-lg border border-input bg-surface-container-lowest px-3 text-body-sm text-on-surface"/>
               <Button type="button" className="min-h-11" onClick={() => void apply()}
-                disabled={pending || confirmation !== CONFIRMATION}>
-                {pending ? "Memulihkan..." : "Pulihkan " + selected.length + " transaksi"}
+                disabled={pending || confirmation !== CONFIRMATION || Boolean(retry.label)}>
+                {retry.label || (pending ? "Memulihkan..." : "Pulihkan " + selected.length + " transaksi")}
               </Button>
               <Button type="button" variant="outline" className="min-h-11"
                 disabled={pending} onClick={() => {setReview(false);setConfirmation("");}}>

@@ -1,5 +1,8 @@
 "use server";
 
+import { checkLimit } from "@/lib/action-limit";
+import { isStagingAutoLoginAllowed } from "@/lib/auth/staging-email-login";
+
 import { revalidatePath } from "next/cache";
 
 import { createOAuthClient } from "@/lib/gmail/oauth";
@@ -19,7 +22,7 @@ import { isValidTransactionIdrAmount } from "@/lib/idr-money";
 
 export type ActionResult =
   | { ok: true }
-  | { ok: false; message: string; fieldErrors?: Record<string, string> };
+  | { ok: false; message: string; retryAfter?: number; fieldErrors?: Record<string, string> };
 
 // Client cannot choose user_id, source_reference, source or transaction_id.
 // User may override email's detected income/expense to a verified transfer.
@@ -199,6 +202,9 @@ export async function syncGmail(): Promise<ActionResult> {
       message: "Koneksi Gmail tidak aktif. Hubungkan ulang untuk melanjutkan.",
     };
   }
+
+  const limit = await checkLimit(supabase, "gmail_sync");
+  if (limit) return { ok: false, ...limit };
 
   try {
     await runSync(supabase, user.id, {
@@ -530,4 +536,14 @@ export async function disconnectGmail(): Promise<ActionResult> {
 
   revalidatePath("/settings/gmail");
   return { ok: true };
+}
+
+// Preview-only exercise for guest sessions without a linked mailbox.
+export async function simulateGmailLimit(): Promise<ActionResult> {
+  if (!isStagingAutoLoginAllowed()) return { ok: false, message: "Simulasi tidak tersedia." };
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Sesi berakhir." };
+  const limit = await checkLimit(supabase, "gmail_sync");
+  return limit ? { ok: false, ...limit } : { ok: true };
 }

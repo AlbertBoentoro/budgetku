@@ -33,8 +33,11 @@ test("Transactions always provides the Gmail sync control, even with zero pendin
   assert.match(page, /connected=\{gmailConnection\?\.status === "active"\}/);
   assert.match(page, /\{gmailSyncBar\}[\s\S]*?\{gmailQueue\}[\s\S]*?<LedgerEmptyState/);
   assert.match(page, /\{gmailSyncBar\}[\s\S]*?\{gmailQueue\}[\s\S]*?<TransactionSearch \/>/);
-  assert.match(bar, /import \{ syncGmail \} from "@\/app\/\(app\)\/settings\/gmail\/actions"/);
-  assert.match(bar, /disabled=\{isSyncing\}/);
+  assert.match(bar, /import \{ simulateGmailLimit, syncGmail \} from "@\/app\/\(app\)\/settings\/gmail\/actions"/);
+  assert.match(bar, /disabled=\{isSyncing \|\| Boolean\(retry\.label\)\}/);
+  assert.match(bar, /demo \? await simulateGmailLimit\(\) : await syncGmail\(\)/);
+  assert.match(page, /demo=\{isStagingAutoLoginAllowed\(\) && !gmailConnection\}/);
+  assert.match(action, /if \(!isStagingAutoLoginAllowed\(\)\) return/);
   assert.match(bar, /"Menyinkronkan\.\.\." : "Sync sekarang"/);
   assert.match(bar, /router\.refresh\(\)/);
   assert.match(bar, /<Link href="\/settings\/gmail">Hubungkan Gmail<\/Link>/);

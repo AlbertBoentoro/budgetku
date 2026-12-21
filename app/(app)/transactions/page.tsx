@@ -11,6 +11,7 @@ import {
   GmailPendingQueue,
   type PendingGmailTransaction,
 } from "@/components/transactions/gmail-pending-queue";
+import { isStagingAutoLoginAllowed } from "@/lib/auth/staging-email-login";
 import { GmailSyncBar } from "@/components/transactions/gmail-sync-bar";
 import {
   ALL_MONTHS_PARAM,
@@ -214,6 +215,7 @@ async function TransactionsContent({
     </p>
   ) : (
     <GmailSyncBar
+      demo={isStagingAutoLoginAllowed() && !gmailConnection}
       connected={gmailConnection?.status === "active"}
       emailAddress={gmailConnection?.email_address ?? null}
       lastSyncedAt={gmailConnection?.last_synced_at ?? null}

@@ -877,6 +877,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      consume_action_limit_v1: { Args: { p_action: string }; Returns: number }
       create_debt_v1: { Args: { p_id: string; p_kind: string; p_account: string; p_amount: number; p_date: string; p_due: string; p_counterparty: string; p_description: string | null }; Returns: string }
       settle_debt_v1: { Args: { p_origin: string; p_account: string; p_date: string }; Returns: string }
       reschedule_debt_v1: { Args: { p_origin: string; p_due: string }; Returns: string }
