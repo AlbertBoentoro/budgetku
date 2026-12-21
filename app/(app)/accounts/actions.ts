@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { creditFields, isCreditAccount, type CreditSettings, validateAccountInput } from "@/lib/account-types";
 import { accountNameChanged, normalizeAccountName } from "@/lib/account-name";
 import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
-import { computeAccountBalances } from "@/lib/accounts";
+import { computeAccountBalances, type AccountRow } from "@/lib/accounts";
 import { openingBalanceForTarget, runningBalanceFromOpening } from "@/lib/account-balance-adjustment";
 
 export interface AccountFormInput extends CreditSettings {
@@ -20,7 +20,7 @@ export interface AccountFormInput extends CreditSettings {
 }
 
 export type ActionResult =
-  | { ok: true }
+  | { ok: true; account?: AccountRow }
   | { ok: false; message: string; fieldErrors?: Record<string, string> };
 
 // Server-side validation (lib/account-types.ts) mirrors the client checks in
@@ -75,7 +75,7 @@ export async function createAccount(
     return { ok: false, message: "Tidak dapat memeriksa nama rekening. Coba lagi." };
   }
 
-  const { error } = await supabase.from("accounts").insert({
+  const { data: account, error } = await supabase.from("accounts").insert({
     user_id: user.id,
     name: input.name.trim().replace(/\s+/g, " "),
     account_type: accountType,
@@ -86,13 +86,13 @@ export async function createAccount(
     currency: "IDR",
     color: input.color ?? null,
     icon: input.icon ?? null,
-  });
+  }).select("*").single();
 
   if (error?.code === "23505") {
     return { ok: false, message: DUPLICATE_NAME_MESSAGE, fieldErrors: { name: DUPLICATE_NAME_MESSAGE } };
   }
 
-  if (error) {
+  if (error || !account) {
     // Surface the DB error gracefully (e.g. an unexpected CHECK constraint on
     // account_type). We do not alter the schema here.
     return {
@@ -102,7 +102,7 @@ export async function createAccount(
   }
 
   revalidatePath("/accounts");
-  return { ok: true };
+  return { ok: true, account };
 }
 
 export async function updateAccount(

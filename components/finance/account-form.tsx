@@ -8,7 +8,7 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 import { isCreditAccount, type CreditSettings } from "@/lib/account-types";
-import { ACCOUNT_TYPES, isAccountType } from "@/lib/accounts";
+import { ACCOUNT_TYPES, isAccountType, type AccountRow } from "@/lib/accounts";
 import {
   applyOpeningBalanceEdit,
   openingBalanceInputFromValue,
@@ -31,13 +31,15 @@ interface AccountFormProps {
   action: (input: AccountFormInput) => Promise<ActionResult>;
   initialValues?: AccountFormInitialValues;
   cancelHref?: string;
+  onCreated?: (account: AccountRow) => void;
+  onCancel?: () => void;
 }
 
 type FieldErrors = Partial<
   Record<"name" | "account_type" | "initial_balance" | keyof CreditSettings, string>
 >;
 
-export function AccountForm({ mode, action, initialValues, cancelHref = "/accounts" }: AccountFormProps) {
+export function AccountForm({ mode, action, initialValues, cancelHref = "/accounts", onCreated, onCancel }: AccountFormProps) {
   const router = useRouter();
   const toast = useToast();
   const [isPending, startTransition] = useTransition();
@@ -156,6 +158,10 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
     startTransition(async () => {
       const result = await action(input).catch(() => ({ ok: false as const, message: "Hasil penyimpanan belum dapat dipastikan. Muat ulang sebelum mencoba lagi.", fieldErrors: undefined }));
       if (result.ok) {
+        if (onCreated && !result.account) {
+          setFormError("Rekening belum dapat dimuat. Coba lagi.");
+          return;
+        }
         if (mode === "create") {
           setName("");
           setAccountType(ACCOUNT_TYPES[0].value);
@@ -166,6 +172,10 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
           setFieldErrors({});
         }
         toast({ tone: "success", message: "Rekening berhasil disimpan." });
+        if (onCreated && result.account) {
+          onCreated(result.account);
+          return;
+        }
         router.push("/accounts");
         router.refresh();
         return;
@@ -297,9 +307,13 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
         <Button type="submit" className="h-11 flex-1" disabled={isPending}>
           {isPending ? "Menyimpan..." : submitLabel}
         </Button>
-        <Button asChild type="button" variant="outline" className="h-11">
-          <Link href={cancelHref}>Batal</Link>
-        </Button>
+        {onCancel ? (
+          <Button type="button" variant="outline" className="h-11" onClick={onCancel} disabled={isPending}>Batal</Button>
+        ) : (
+          <Button asChild type="button" variant="outline" className="h-11">
+            <Link href={cancelHref}>Batal</Link>
+          </Button>
+        )}
       </div>
     </form>
   );
