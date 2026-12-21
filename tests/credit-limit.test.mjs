@@ -49,13 +49,16 @@ test("successful creation clears all account and credit fields", () => {
   for (const value of ['setName("")', 'setAccountType(ACCOUNT_TYPES[0].value)', 'setBalanceInput("")', 'setStatementDay("")', 'setDueDay("")']) assert.ok(reset.includes(value), value);
 });
 
-test("credit and PayLater due day is optional and directly selectable", () => {
+test("credit schedules use independent optional calendars and PayLater only shows due day", () => {
   const source = readFileSync(new URL("../components/finance/account-form.tsx", import.meta.url), "utf8");
-  const picker = source.split("Tanggal jatuh tempo")[1].split("</fieldset>")[0];
-  assert.doesNotMatch(picker, /<select/);
+  const schedule = source.split("Jadwal bulanan (opsional)")[1].split("</fieldset>")[0];
+  assert.doesNotMatch(schedule, /<select/);
+  assert.match(schedule, /accountType === "credit_card" && \(\s*<MonthlyDayPicker\s+title="Tanggal tagihan terbit"\s+value=\{statementDay\}\s+onChange=\{setStatementDay\}/);
+  assert.match(schedule, /\)\}\s*<MonthlyDayPicker\s+title="Tanggal jatuh tempo"\s+value=\{dueDay\}\s+onChange=\{setDueDay\}/);
+  const picker = source.split("function MonthlyDayPicker")[1];
   assert.match(picker, /grid-cols-7/);
   assert.match(picker, /length: 31/);
   assert.match(picker, /aria-pressed=\{selected\}/);
-  assert.ok(picker.includes("setDueDay(day)"));
-  assert.ok(picker.includes('setDueDay("")'));
+  assert.ok(picker.includes("onChange(day)"));
+  assert.ok(picker.includes('onChange("")'));
 });
