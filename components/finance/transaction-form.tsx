@@ -99,6 +99,9 @@ function toDateInputValue(value: string | undefined): string {
   return jakartaDate(date);
 }
 
+const addAccountButtonClass =
+  "flex min-h-12 shrink-0 items-center gap-2 rounded-full border px-4 text-body-md font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring self-start border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container disabled:pointer-events-none disabled:opacity-50";
+
 export function TransactionForm({
   mode,
   action,
@@ -839,11 +842,11 @@ export function TransactionForm({
             })}
           </div>
           {allowAccountCreation && (
-            <Button type="button" variant="outline" className="h-11 self-start gap-2" disabled={busy}
+            <button type="button" className={addAccountButtonClass} disabled={busy}
               onClick={() => openSelectionScreen("account-source")}>
-              <Icon name="add" size={18} />
+              <Icon name="add" size={20} />
               Tambah rekening
-            </Button>
+            </button>
           )}
         </TransactionFieldRow>
 
@@ -893,11 +896,11 @@ export function TransactionForm({
             })}
           </div>
             {allowAccountCreation && (
-              <Button type="button" variant="outline" className="h-11 self-start gap-2" disabled={busy}
+              <button type="button" className={addAccountButtonClass} disabled={busy}
                 aria-label="Tambah rekening tujuan" onClick={() => openSelectionScreen("account-destination")}>
-                <Icon name="add" size={18} />
+                <Icon name="add" size={20} />
                 Tambah rekening
-              </Button>
+              </button>
             )}
             {destinationOptions.length === 0 && <p className="text-body-sm text-on-surface-variant">Tambahkan rekening lain untuk melakukan transfer.</p>}
           </TransactionFieldRow>
