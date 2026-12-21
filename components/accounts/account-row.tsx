@@ -5,6 +5,8 @@ import { useToast } from "@/components/shared/toast-provider";
 import { useTransition } from "react";
 import Link from "next/link";
 
+import { LimitUsageBar } from "@/components/finance/limit-usage-bar";
+import { getBudgetLimitStatus } from "@/lib/budget-limit-status";
 import { creditSummary } from "@/lib/account-types";
 import { cn } from "@/lib/utils";
 import type { AccountAccent } from "@/lib/accounts";
@@ -50,8 +52,11 @@ function CreditDetail({ credit, balance }: { credit: NonNullable<AccountRowView[
         <span>Terpakai {rupiah.format(used)}</span>
         <span>Limit {rupiah.format(credit.limit)}</span>
       </div>
-      <progress aria-label="Pemakaian limit" className="block h-1.5 w-full accent-current"
-        value={Math.min(used, credit.limit)} max={credit.limit} />
+      <LimitUsageBar
+        label="Pemakaian limit"
+        percent={credit.limit > 0 ? (used / credit.limit) * 100 : 0}
+        status={getBudgetLimitStatus(credit.limit, used)}
+      />
       <p className={cn("font-medium tabular-nums", excess ? "text-expense" : "text-on-surface")}>
         {excess ? "Melebihi limit " + rupiah.format(excess) : "Sisa limit " + rupiah.format(remaining)}
       </p>

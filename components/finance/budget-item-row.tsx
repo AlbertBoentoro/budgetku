@@ -8,6 +8,7 @@ import Link from "next/link";
 import { computeItemUsage, type BudgetItemView } from "@/lib/budgets";
 import type { CycleRuleView } from "@/lib/budget-cycle-data";
 import { addBudgetDays, formatBudgetDate, jakartaBudgetDate } from "@/lib/budget-cycle";
+import { LimitUsageBar } from "@/components/finance/limit-usage-bar";
 import { getBudgetLimitStatus } from "@/lib/budget-limit-status";
 import { budgetCategoryHistoryHref } from "@/lib/budget-history-link";
 import {
@@ -40,16 +41,6 @@ export function BudgetItemRow({ item, monthParam, onError }: BudgetItemRowProps)
   const historyHref = budgetCategoryHistoryHref(item.category_id, monthParam);
   const pct = Math.round(usage.barPercent);
   const budgetStatus = getBudgetLimitStatus(usage.planned, usage.spent);
-  // Four distinct, static Tailwind colors. Keep classes in this component so
-  // Tailwind's component scan generates them for both light and dark mode.
-  const barColor =
-    budgetStatus === "over"
-      ? "bg-expense"
-      : budgetStatus === "at_limit"
-        ? "bg-orange-500"
-        : budgetStatus === "near"
-          ? "bg-amber-500"
-          : "bg-income";
 
   function handleDelete() {
     const confirmed = window.confirm(
@@ -150,19 +141,11 @@ export function BudgetItemRow({ item, monthParam, onError }: BudgetItemRowProps)
 
       {/* Usage bar width reflects the real ratio; status is also named in text
           + icon below so meaning is never carried by the bar color alone. */}
-      <div
-        className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-low"
-        role="progressbar"
-        aria-valuenow={pct}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={`${label} ${pct} persen terpakai`}
-      >
-        <div
-          className={`h-full rounded-full ${barColor}`}
-          style={{ width: `${usage.barPercent}%` }}
-        />
-      </div>
+      <LimitUsageBar
+        label={`${label} ${pct} persen terpakai`}
+        percent={usage.barPercent}
+        status={budgetStatus}
+      />
 
       <div className="flex items-center justify-between gap-2 text-body-sm">
         <span className="text-on-surface-variant">{pct}% terpakai</span>
