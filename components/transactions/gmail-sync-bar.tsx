@@ -1,4 +1,5 @@
 "use client";
+import { useRetryClock } from "@/components/shared/use-retry-clock";
 import { useToast } from "@/components/shared/toast-provider";
 
 
@@ -6,12 +7,13 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { syncGmail } from "@/app/(app)/settings/gmail/actions";
+import { simulateGmailLimit, syncGmail } from "@/app/(app)/settings/gmail/actions";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { formatGmailDate } from "@/lib/gmail/date-format";
 
 interface GmailSyncBarProps {
+  demo?: boolean;
   emailAddress: string | null;
   connected: boolean;
   lastSyncedAt: string | null;
@@ -22,24 +24,34 @@ interface GmailSyncBarProps {
  * Gmail-to-draft sync; it NEVER approves an email or changes account balances.
  */
 export function GmailSyncBar({
+  demo = false,
   emailAddress,
   connected,
   lastSyncedAt,
 }: GmailSyncBarProps) {
   const router = useRouter();
   const toast = useToast();
+  const retry = useRetryClock();
   const [isSyncing, startSync] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   function handleSync() {
-    if (isSyncing) return;
+    if (isSyncing || !retry.begin()) return;
     setError(null);
     startSync(async () => {
       try {
-        const result = await syncGmail();
+        const result = demo ? await simulateGmailLimit() : await syncGmail();
         if (!result.ok) {
+          if (result.retryAfter) {
+            toast({ tone: "error", message: retry.wait(result.retryAfter) });
+            return;
+          }
           setError(result.message);
           toast({ tone: "error", message: result.message });
+          return;
+        }
+        if (demo) {
+          toast({ tone: "success", message: "Simulasi berhasil. Gmail tidak diakses." });
           return;
         }
         toast({ tone: "success", message: "Sinkronisasi selesai. Periksa draft Gmail sebelum mencatat." });
@@ -47,6 +59,8 @@ export function GmailSyncBar({
       } catch {
         setError("Gagal menyinkronkan Gmail. Periksa koneksi lalu coba lagi.");
         toast({ tone: "error", message: "Sinkronisasi Gmail gagal." });
+      } finally {
+        retry.finish();
       }
     });
   }
@@ -71,20 +85,20 @@ export function GmailSyncBar({
             <p className="break-words text-body-sm text-on-surface-variant">
               {connected
                 ? `${emailAddress || "Gmail terhubung"} · Terakhir sync: ${lastSyncLabel || "Belum pernah"}`
-                : "Gmail belum terhubung atau perlu dihubungkan ulang."}
+                : demo ? "Demo tanpa email. Coba 7 kali dalam 1 menit." : "Gmail belum terhubung atau perlu dihubungkan ulang."}
             </p>
           </div>
         </div>
-        {connected ? (
+        {connected || demo ? (
           <Button
             type="button"
             onClick={handleSync}
-            disabled={isSyncing}
+            disabled={isSyncing || Boolean(retry.label)}
             className="h-11"
-            aria-label="Sinkronkan email Gmail sekarang"
+            aria-label={retry.label || (demo ? "Simulasi sync" : "Sinkronkan email Gmail sekarang")}
           >
             <Icon name="sync" size={18} aria-hidden />
-            {isSyncing ? "Menyinkronkan..." : "Sync sekarang"}
+            {retry.label || (demo && !isSyncing ? "Simulasi sync" : isSyncing ? "Menyinkronkan..." : "Sync sekarang")}
           </Button>
         ) : (
           <Button asChild variant="outline" className="h-11">

@@ -1,4 +1,5 @@
 "use client";
+import { useRetryClock } from "@/components/shared/use-retry-clock";
 
 import { useToast } from "@/components/shared/toast-provider";
 
@@ -32,6 +33,7 @@ export function GmailConnectionPanel({
 }: GmailConnectionPanelProps) {
   const [isSyncing, startSync] = useTransition();
   const toast = useToast();
+  const retry = useRetryClock();
   const [isDisconnecting, startDisconnect] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -42,14 +44,19 @@ export function GmailConnectionPanel({
   ) {
     setError(null);
     start(async () => {
-      const result = await fn().catch(() => ({ ok: false as const, message: "Hasil tindakan belum dapat dipastikan. Muat ulang sebelum mencoba lagi." }));
+      const result: ActionResult = await fn().catch(() => ({ ok: false as const, message: "Hasil tindakan belum dapat dipastikan. Muat ulang sebelum mencoba lagi." }));
+      if (!result.ok && result.retryAfter) {
+        toast({ tone: "error", message: retry.wait(result.retryAfter) });
+        return;
+      }
       if (!result.ok) { setError(result.message); toast({ tone: "error", message: result.message }); }
       else toast({ tone: "success", message: success });
     });
   }
 
   function handleSync() {
-    run(startSync, () => syncGmail(), "Sinkronisasi selesai. Periksa draft Gmail sebelum mencatat.");
+    if (isSyncing || !retry.begin()) return;
+    run(startSync, () => syncGmail().finally(retry.finish), "Sinkronisasi selesai. Periksa draft Gmail sebelum mencatat.");
   }
 
   function handleDisconnect() {
@@ -106,11 +113,11 @@ export function GmailConnectionPanel({
         <Button
           type="button"
           onClick={handleSync}
-          disabled={busy}
+          disabled={busy || Boolean(retry.label)}
           className="h-11"
         >
           <Icon name="sync" size={18} aria-hidden />
-          {isSyncing ? "Menyinkronkan..." : "Sync sekarang"}
+          {retry.label || (isSyncing ? "Menyinkronkan..." : "Sync sekarang")}
         </Button>
         <Button
           type="button"

@@ -1,3 +1,4 @@
+import { limitResponse } from "@/lib/action-limit";
 import { createClient } from "@/lib/supabase/server";
 import { buildUserBackup } from "@/lib/settings/backup";
 import { fetchVerifiedBackup, storeVerifiedBackup } from "@/lib/settings/backup-storage";
@@ -21,6 +22,8 @@ export async function POST() {
   } = await supabase.auth.getUser();
 
   if (!user) return textResponse("Sesi berakhir. Masuk kembali.", 401);
+  const limited = await limitResponse(supabase, "manual_backup");
+  if (limited) return limited;
 
   let backup: Awaited<ReturnType<typeof buildUserBackup>>;
   try {

@@ -1,3 +1,4 @@
+import { limitResponse } from "@/lib/action-limit";
 import { revalidatePath } from "next/cache";
 import type { Json } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
@@ -57,6 +58,8 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return fail("Silakan masuk kembali.", 401);
+  const limited = await limitResponse(supabase, "restore");
+  if (limited) return limited;
 
   let selections: Selection[], expectedCurrentSha256: string, confirmation: string;
   try {

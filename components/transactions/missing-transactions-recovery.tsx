@@ -1,4 +1,5 @@
 "use client";
+import { useRetryClock } from "@/components/shared/use-retry-clock";
 
 import { useToast } from "@/components/shared/toast-provider";
 
@@ -95,6 +96,7 @@ function combine(previous: RecoveryCandidate[], next: RecoveryCandidate[]) {
 export function MissingTransactionsRecovery() {
   const router = useRouter();
   const toast = useToast();
+  const retry = useRetryClock();
   const controllerRef = useRef<AbortController | null>(null);
   const [scanning, setScanning] = useState(true);
   const [completed, setCompleted] = useState(false);
@@ -223,6 +225,7 @@ export function MissingTransactionsRecovery() {
 
   async function apply() {
     if (!canRestore) return;
+    if (!retry.begin()) return;
     setPending(true);
     setError("");
     try {
@@ -241,6 +244,11 @@ export function MissingTransactionsRecovery() {
           confirmation: CONFIRMATION,
         }),
       });
+      const waitMessage = retry.fromResponse(response);
+      if (waitMessage) {
+        toast({ tone: "error", message: waitMessage });
+        return;
+      }
       const result: unknown = await response.json();
       if (!response.ok) {
         const reason = result && typeof result === "object" && "error" in result
@@ -264,6 +272,7 @@ export function MissingTransactionsRecovery() {
       setError(message);
       toast({ tone: "error", message });
     } finally {
+      retry.finish();
       setPending(false);
     }
   }
@@ -370,8 +379,8 @@ export function MissingTransactionsRecovery() {
             </p>
           ) : null}
           <Button type="button" className="min-h-12 w-full"
-            disabled={!canRestore} onClick={() => void apply()}>
-            {pending ? "Memulihkan..." : "Pulihkan " + picked.length + " transaksi"}
+            disabled={!canRestore || Boolean(retry.label)} onClick={() => void apply()}>
+            {retry.label || (pending ? "Memulihkan..." : "Pulihkan " + picked.length + " transaksi")}
           </Button>
         </div>
       ) : null}

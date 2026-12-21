@@ -1,3 +1,4 @@
+import { limitResponse } from "@/lib/action-limit";
 import { createClient } from "@/lib/supabase/server";
 import { buildUserBackup } from "@/lib/settings/backup";
 import { fetchVerifiedBackup, storeVerifiedBackup } from "@/lib/settings/backup-storage";
@@ -52,6 +53,8 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return fail("Silakan masuk kembali.", 401);
+  const limited = await limitResponse(supabase, "restore");
+  if (limited) return limited;
 
   let input: {
     snapshot?: unknown; selectedIds?: unknown; expectedBackupSha256?: unknown;
