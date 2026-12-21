@@ -156,6 +156,15 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
     startTransition(async () => {
       const result = await action(input).catch(() => ({ ok: false as const, message: "Hasil penyimpanan belum dapat dipastikan. Muat ulang sebelum mencoba lagi.", fieldErrors: undefined }));
       if (result.ok) {
+        if (mode === "create") {
+          setName("");
+          setAccountType(ACCOUNT_TYPES[0].value);
+          setBalanceInput("");
+          setBalanceCaret(null);
+          setStatementDay("");
+          setDueDay("");
+          setFieldErrors({});
+        }
         toast({ tone: "success", message: "Rekening berhasil disimpan." });
         router.push("/accounts");
         router.refresh();

@@ -38,3 +38,10 @@ test("fractional and over-limit balances remain visible", () => {
   assert.deepEqual(creditSummary(100,-120.41),{used:120.41,remaining:0,excess:20.41});
   assert.deepEqual(creditSummary(100,20),{used:0,remaining:100,excess:0});
 });
+
+import { readFileSync } from "node:fs";
+test("successful creation clears all account and credit fields", () => {
+  const source = readFileSync(new URL("../components/finance/account-form.tsx", import.meta.url), "utf8");
+  const reset = source.split('if (result.ok) {')[1].split('router.push')[0];
+  for (const value of ['setName("")', 'setAccountType(ACCOUNT_TYPES[0].value)', 'setBalanceInput("")', 'setStatementDay("")', 'setDueDay("")']) assert.ok(reset.includes(value), value);
+});
