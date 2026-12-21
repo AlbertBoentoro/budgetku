@@ -22,7 +22,7 @@ test("transfer destination uses same scrollable account chips, never the source 
  assert.match(destination,/aria-pressed=\{selected\}/);
  assert.match(destination,/rounded-full border/);
  assert.doesNotMatch(destination,/<TransactionSelect|<option/);
- assert.match(form,/accounts\.filter\(\(a\) => a\.id !== accountId\)/);
+ assert.match(form,/pickerAccounts\.filter\(\(a\) => a\.id !== accountId\)/);
  assert.match(form,/if \(nextAccountId === destinationAccountId\) \{\s*setDestinationAccountId\(""\)/);
 });
 test("debt settlement and reschedule both require an explicit date",()=>{
@@ -36,10 +36,10 @@ test("debt settlement and reschedule both require an explicit date",()=>{
 
 test("transfer account choices are mutually exclusive in both directions",()=>{
  const form=read("components/finance/transaction-form.tsx");
- assert.match(form,/isTransfer \? accounts\.filter\(\(a\) => a\.id !== destinationAccountId\) : accounts/);
+ assert.match(form,/isTransfer \? pickerAccounts\.filter\(\(a\) => a\.id !== destinationAccountId\) : pickerAccounts/);
  assert.match(form,/sourceOptions\.map\(\(account\)/);
- assert.match(form,/accounts\.filter\(\(a\) => a\.id !== accountId\)/);
- assert.match(form,/\[accounts, isTransfer, destinationAccountId\]/);
+ assert.match(form,/pickerAccounts\.filter\(\(a\) => a\.id !== accountId\)/);
+ assert.match(form,/\[pickerAccounts, isTransfer, destinationAccountId\]/);
 });
 
 
