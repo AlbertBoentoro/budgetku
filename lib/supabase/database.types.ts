@@ -142,9 +142,9 @@ export type Database = {
         }
         Insert: {
           account_type: string
-          credit_limit: number | null
-          statement_day: number | null
-          due_day: number | null
+          credit_limit?: number | null
+          statement_day?: number | null
+          due_day?: number | null
           color?: string | null
           created_at?: string
           currency?: string
