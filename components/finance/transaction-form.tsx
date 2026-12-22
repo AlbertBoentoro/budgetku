@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { UsersRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AccountForm } from "@/components/finance/account-form";
 import { createAccount } from "@/app/(app)/accounts/actions";
@@ -964,17 +965,29 @@ export function TransactionForm({
 
         {isCreate && allowDebt && transactionType === "expense" && !recurring && (
           <>
-            <div className="flex items-center gap-3 p-4">
-              <div className="min-w-0 flex-1">
-                <Label htmlFor={splitId}>Patungan</Label>
-                <p className="text-body-sm text-on-surface-variant">Hanya porsi kamu yang mengurangi anggaran.</p>
+            <div className="px-4 py-3">
+              <div className="relative flex items-center gap-3 rounded-xl border border-secondary/50 bg-secondary-container/50 p-3 hover:bg-secondary-container focus-within:ring-2 focus-within:ring-ring">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-on-secondary-container text-secondary-container">
+                  <UsersRound size={22} aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <label htmlFor={splitId}
+                    className="cursor-pointer text-base font-semibold text-on-secondary-container after:absolute after:inset-0 after:rounded-xl">
+                    Patungan
+                  </label>
+                  <p id={`${splitId}-hint`} className="mt-1 text-body-sm text-on-surface">
+                    {split ? "Hanya porsi kamu yang mengurangi anggaran." : "Bagi tagihan dengan teman dan catat piutangnya otomatis."}
+                  </p>
+                </div>
+                <ToggleSwitch id={splitId} checked={Boolean(split)} disabled={busy}
+                  aria-describedby={`${splitId}-hint`}
+                  className="z-10 [&>span]:border-input"
+                  onCheckedChange={checked => {
+                    setSplit(checked === true ? { mode: "equal", people: [newParticipant()] } : null);
+                    setDebtDueDate("");
+                    setFieldErrors(prev => ({ ...prev, split: undefined, debt_due_date: undefined }));
+                  }} />
               </div>
-              <ToggleSwitch id={splitId} checked={Boolean(split)} disabled={busy}
-                onCheckedChange={checked => {
-                  setSplit(checked === true ? { mode: "equal", people: [newParticipant()] } : null);
-                  setDebtDueDate("");
-                  setFieldErrors(prev => ({ ...prev, split: undefined, debt_due_date: undefined }));
-                }} />
             </div>
             {split && <SplitFields draft={split} total={parseTransactionAmountInput(amountInput) ?? 0}
               busy={busy} error={fieldErrors.split} change={draft => {
