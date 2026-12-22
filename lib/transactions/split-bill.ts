@@ -8,6 +8,17 @@ export type SplitBill = {
 
 export const maxParticipants = 50;
 
+// In-progress manual shares use zero for empty fields. Exclude the field
+// being edited from its own limit, even when changing an earlier participant.
+export function manualBalance(total: number, bill: SplitBill) {
+  const cents = bill.people.map(p => Math.round(p.amount * 100));
+  const left = cents.reduce((remaining, amount) => remaining - amount, Math.round(total * 100));
+  return {
+    personal: left / 100,
+    limits: cents.map(amount => Math.max(0, left + amount) / 100),
+  };
+}
+
 export function splitAmounts(total: number, bill: SplitBill) {
   if (!isValidTransactionIdrAmount(total) || !Array.isArray(bill?.people) ||
       !bill.people.length || bill.people.length > maxParticipants) return null;
@@ -23,13 +34,10 @@ export function splitAmounts(total: number, bill: SplitBill) {
       (Math.floor(units / count) + Number(i < units % count)) * unit / 100);
   }
   if (bill.mode !== "manual") return null;
-  let remaining = cents;
-  for (const person of bill.people) {
-    if (!isValidTransactionIdrAmount(person?.amount)) return null;
-    remaining -= Math.round(person.amount * 100);
-    if (remaining <= 0) return null;
-  }
-  return [remaining / 100, ...bill.people.map(person => person.amount)];
+  if (bill.people.some(person => !isValidTransactionIdrAmount(person?.amount))) return null;
+  const { personal } = manualBalance(total, bill);
+  if (personal < 0) return null;
+  return [personal, ...bill.people.map(person => person.amount)];
 }
 
 export function validNames(bill: SplitBill) {
@@ -49,11 +57,14 @@ export function splitRows(userId: string, input: TransactionPayloadInput, bill: 
   if (!amounts || !validNames(bill) || input.transaction_type !== "expense") return null;
   const base = buildTransactionInsertPayload(userId, input);
   const note = ["Patungan", base.merchant, base.description].filter(Boolean).join(" · ");
-  return amounts.map((amount, i) => i === 0
-    ? { ...base, amount, id: requestId, debt_due_date: null }
-    : {
-        ...base, amount, id: crypto.randomUUID(), transaction_type: "receivable",
-        category_id: null, debt_due_date: due, merchant: bill.people[i - 1].name.trim(),
-        description: note.slice(0, 1000),
-      });
+  // Keep a stable primary key on the first inserted row, including bills
+  // where the payer fronts the full amount and no expense exists.
+  const receivables = bill.people.map((person, index) => ({
+    ...base, amount: amounts[index + 1],
+    id: amounts[0] === 0 && index === 0 ? requestId : crypto.randomUUID(),
+    transaction_type: "receivable", category_id: null, debt_due_date: due,
+    merchant: person.name.trim(), description: note.slice(0, 1000),
+  }));
+  if (amounts[0] === 0) return receivables;
+  return [{ ...base, amount: amounts[0], id: requestId, debt_due_date: null }, ...receivables];
 }

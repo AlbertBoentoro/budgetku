@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { splitAmounts, splitRows } from "../lib/transactions/split-bill.ts";
+import { manualBalance, splitAmounts, splitRows } from "../lib/transactions/split-bill.ts";
 import { computeTransactionEffects } from "../lib/account-balance-math.ts";
 
 const expense = { account_id: "PayLater", transaction_type: "expense", amount: 40000,
@@ -34,11 +34,42 @@ test("equal conserves whole rupiah and sen", () => {
 });
 
 test("reject invalid splits", () => {
-  for (const amount of [0,-1,NaN,1.001,40000,50000]) {
+  for (const amount of [0,-1,NaN,1.001,40000.01,50000]) {
     assert.equal(rowsFor({mode:"manual",people:[{name:"A",amount}]}), null);
   }
   for (const people of [[], [null], [{name:" "}], [{name:"A"},{name:" a "}]]) {
     assert.equal(rowsFor({ mode:"equal",people }), null);
   }
   assert.equal(rowsFor({ ...equal, mode:"unknown" }), null);
+});
+
+const manual = (...amounts) => ({
+  mode: "manual",
+  people: amounts.map((amount, index) => ({ name: "Teman " + (index + 2), amount })),
+});
+
+test("payer is participant 1 and only the remainder is budgeted", () => {
+  const rows = splitRows("guest", {...expense, amount:35677}, manual(20000), "2026-12-24", "id");
+  assert.deepEqual(rows.map(r => [r.transaction_type,r.amount]), [["expense",15677],["receivable",20000]]);
+  assert.deepEqual(manualBalance(35677,manual(20000,0)), {personal:15677,limits:[35677,15677]});
+});
+
+test("manual limits account for all other participants, cents and a lower total", () => {
+  assert.deepEqual(manualBalance(35677.41,manual(20000,5000.21,0)),
+    {personal:10677.20,limits:[30677.20,15677.41,10677.20]});
+  assert.deepEqual(manualBalance(10000,manual(20000,5000)), {personal:-15000,limits:[5000,0]});
+  assert.equal(splitAmounts(35677, manual(20000,15677.01)), null);
+  assert.equal(splitAmounts(35677, manual(20000,15677,0.01)), null);
+  assert.equal(splitAmounts(35677, manual(20000,0)), null);
+});
+
+test("full advance creates only receivables with a stable first ID", () => {
+  for (const bill of [manual(35677), manual(20000,15677), manual(20000.41,15676.59)]) {
+    const rows = splitRows("guest", {...expense, amount:35677}, bill, "2026-12-24", "request");
+    assert.equal(rows.length, bill.people.length);
+    assert.equal(rows[0].id, "request");
+    assert.equal(new Set(rows.map(r=>r.id)).size, rows.length);
+    assert(rows.every(r => r.transaction_type === "receivable" && r.category_id === null && r.amount > 0));
+    assert.equal(computeTransactionEffects(rows).get("PayLater"), -35677);
+  }
 });

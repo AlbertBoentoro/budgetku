@@ -534,7 +534,13 @@ export function TransactionForm({
     if (split) {
       const bill = toBill(split);
       if (!validNames(bill)) errors.split = "Isi nama yang berbeda untuk setiap peserta.";
-      else if (!splitAmounts(amount ?? 0, bill)) errors.split = "Pastikan porsi kamu dan tiap peserta lebih dari nol.";
+      else if (split.mode === "manual" && split.people.some(p => p.rejected)) {
+        errors.split = "Periksa lagi nominal yang melewati batas.";
+      } else if (!splitAmounts(amount ?? 0, bill)) {
+        errors.split = split.mode === "manual"
+          ? "Isi porsi tiap teman lebih dari nol tanpa melebihi total patungan."
+          : "Total patungan terlalu kecil untuk dibagi rata.";
+      }
     }
     if (isDebt || split) {
       if (isDebt && (!merchant.trim() || merchant.trim().length>200)) errors.merchant = "Isi nama pihak yang terkait.";
