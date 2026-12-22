@@ -274,7 +274,7 @@ export async function createTransaction(
     const rows = splitRows(user.id, input, input.split, due, key);
     if (!rows) return { ok: false, message: "Periksa nama dan nominal peserta patungan." };
 
-    // One INSERT for the whole bill. A retry conflicts on the expense ID
+    // One INSERT for the whole bill. A retry conflicts on the first row ID
     // and rolls back every new receivable in the same statement.
     const { error } = await supabase.from("transactions").insert(rows);
     if (error) return { ok: false, message: error.code === "23505"
