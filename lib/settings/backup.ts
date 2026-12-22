@@ -20,6 +20,7 @@ export async function buildUserBackup(
     goals,
     goalContributions,
     merchantRules,
+    splitEvents,
     preferences,
   ] = await Promise.all([
     fetchAllPages((from, to) =>
@@ -103,6 +104,8 @@ export async function buildUserBackup(
         .order("id")
         .range(from, to),
     ),
+    fetchAllPages((from,to)=>supabase.from("split_events").select("*").eq("user_id",userId)
+      .order("split_id").order("revision").range(from,to)),
     supabase
       .from("user_settings")
       .select(
@@ -132,6 +135,7 @@ export async function buildUserBackup(
       financialGoals: goals,
       goalContributions,
       merchantRules,
+      splitEvents,
       preferences: preferences.data,
     },
   };

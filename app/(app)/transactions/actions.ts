@@ -25,6 +25,8 @@ export interface TransactionFormInput {
   // Recurrence is opt-in from the create form via a checkbox. When `recurring`
   // is true, a recurring_transactions template is created alongside the normal
   // transaction. These fields are ignored on update.
+  groupId?: string;
+  revision?: number;
   split?: SplitBill;
   debt_due_date?: string;
   recurring?: boolean;
@@ -274,12 +276,20 @@ export async function createTransaction(
     const rows = splitRows(user.id, input, input.split, due, key);
     if (!rows) return { ok: false, message: "Periksa nama dan nominal peserta patungan." };
 
-    // One INSERT for the whole bill. A retry conflicts on the first row ID
-    // and rolls back every new receivable in the same statement.
-    const { error } = await supabase.from("transactions").insert(rows);
-    if (error) return { ok: false, message: error.code === "23505"
-      ? "Patungan mungkin sudah tercatat. Periksa riwayat transaksi."
+    const people = rows.filter(r => r.transaction_type === "receivable").map(r => ({
+      name: r.merchant, amount: r.amount, due: r.debt_due_date,
+    }));
+    const { error } = await supabase.rpc("change_split_v1", {
+      p_group: input.groupId ?? key, p_version: input.groupId ? input.revision ?? -1 : 0,
+      p_request: key, p_kind: input.groupId ? "edit" : "create",
+      p_data: { account: input.account_id, category: input.category_id!, total: input.amount,
+        date: input.transaction_at, merchant: input.merchant ?? null, description: input.description ?? null,
+        mode: input.split.mode, due, people },
+    });
+    if (error) return { ok: false, message: input.groupId
+      ? "Patungan berubah atau sudah dibayar. Muat ulang dan periksa riwayat."
       : "Patungan gagal disimpan. Periksa isian dan coba lagi." };
+    revalidatePath("/transactions/split/[id]", "page");
     for (const path of ["/transactions", "/transactions/debts", "/accounts", "/dashboard", "/budget"]) {
       revalidatePath(path);
     }
@@ -385,6 +395,7 @@ export async function updateTransaction(
     .update(buildTransactionUpdatePayload(input))
     .eq("id", id)
     .eq("user_id", user.id)
+    .is("split_id", null)
     .in("transaction_type", ["income", "expense", "transfer"])
     .select("id").maybeSingle();
 
@@ -414,6 +425,7 @@ export async function deleteTransaction(id: string): Promise<ActionResult> {
     .delete()
     .eq("id", id)
     .eq("user_id", user.id)
+    .is("split_id", null)
     .in("transaction_type", ["income", "expense", "transfer"])
     .select("id").maybeSingle();
 

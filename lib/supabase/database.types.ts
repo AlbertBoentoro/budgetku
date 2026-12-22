@@ -790,6 +790,12 @@ export type Database = {
         }
         Relationships: []
       }
+      split_events: {
+        Row: { user_id:string; split_id:string; revision:number; request_id:string; kind:string; payload:Json; row_ids:string[]; created_at:string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       transactions: {
         Row: {
           account_id: string
@@ -797,6 +803,7 @@ export type Database = {
           category_id: string | null
           created_at: string
           debt_due_date: string | null
+          split_id?: string | null
           debt_origin_id: string | null
           currency: string
           description: string | null
@@ -877,6 +884,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      change_split_v1: { Args: {p_group:string;p_version:number;p_request:string;p_kind:string;p_data:Json}; Returns:number }
       consume_action_limit_v1: { Args: { p_action: string }; Returns: number }
       create_debt_v1: { Args: { p_id: string; p_kind: string; p_account: string; p_amount: number; p_date: string; p_due: string; p_counterparty: string; p_description: string | null }; Returns: string }
       settle_debt_v1: { Args: { p_origin: string; p_account: string; p_date: string }; Returns: string }

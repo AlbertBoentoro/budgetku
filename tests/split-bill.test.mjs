@@ -73,3 +73,19 @@ test("full advance creates only receivables with a stable first ID", () => {
     assert.equal(computeTransactionEffects(rows).get("PayLater"), -35677);
   }
 });
+
+import { paymentProgress } from "../lib/transactions/split-payments.ts";
+
+test("partial payments conserve cents and stop at the original share",()=>{
+  const first={amount:8000.41,transaction_at:"2026-12-22"};
+  const second={amount:11999.59,transaction_at:"2026-12-23"};
+  assert.deepEqual(paymentProgress(20000,[first]),{remaining:11999.59,paid:8000.41,settled:false,paymentDate:"2026-12-22"});
+  assert.deepEqual(paymentProgress(20000,[second,first]),{remaining:0,paid:20000,settled:true,paymentDate:"2026-12-23"});
+  assert.throws(()=>paymentProgress(20000,[first,second,first]));
+});
+
+test("individual dates override the common estimate only on that participant",()=>{
+  const bill=manual(15000,10000);
+  bill.people[1].due="2027-01-02";
+  assert.deepEqual(rowsFor(bill).map(row=>row.debt_due_date),[null,"2026-12-23","2027-01-02"]);
+});
