@@ -986,6 +986,7 @@ export function TransactionForm({
         {(isDebt || split) && <TransactionFieldRow icon="calendar_month" htmlFor={debtDueId} label={transactionType==="debt"?"Estimasi pembayaran":"Estimasi pengembalian"} error={fieldErrors.debt_due_date ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.debt_due_date}</p> : null}>
           <TransactionDateField
             id={debtDueId}
+            inlineCalendar={Boolean(split)}
             name="debt_due_date"
             required
             value={debtDueDate}
