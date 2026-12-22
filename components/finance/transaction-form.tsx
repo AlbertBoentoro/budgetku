@@ -685,6 +685,19 @@ export function TransactionForm({
     });
   }
 
+  const merchantField = (
+    <TransactionFieldRow icon="store" htmlFor={merchantId} label={isDebt ? (transactionType==="debt"?"Pinjam dari":"Dipinjamkan kepada") : "Toko"} error={fieldErrors.merchant ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.merchant}</p> : null}>
+      <Input
+        id={merchantId}
+        value={merchant}
+        onChange={(e) => setMerchant(e.target.value)}
+        className="h-11"
+        placeholder={isDebt ? "Nama orang atau pihak" : "Opsional, misal: Kopi Kenangan"}
+        autoComplete="off"
+      />
+    </TransactionFieldRow>
+  );
+
   const submitLabel = submitText ?? (mode === "create" ? "Simpan & selesai" : "Simpan perubahan");
 
   return (
@@ -952,17 +965,7 @@ export function TransactionForm({
           </TransactionFieldRow>
         ) : null}
 
-        <TransactionFieldRow icon="store" htmlFor={merchantId} label={isDebt ? (transactionType==="debt"?"Pinjam dari":"Dipinjamkan kepada") : "Toko"} error={fieldErrors.merchant ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.merchant}</p> : null}>
-          <Input
-            id={merchantId}
-            value={merchant}
-            onChange={(e) => setMerchant(e.target.value)}
-            className="h-11"
-            placeholder={isDebt ? "Nama orang atau pihak" : "Opsional, misal: Kopi Kenangan"}
-            autoComplete="off"
-          />
-        </TransactionFieldRow>
-
+        {isDebt && merchantField}
         {isCreate && allowDebt && transactionType === "expense" && !recurring && (
           <>
             <div className="px-4 py-3">
@@ -1011,6 +1014,7 @@ export function TransactionForm({
           />
           <p className="text-body-sm text-on-surface-variant">{split ? "Tanggal ini berlaku untuk semua peserta." : transactionType==="debt"?"Saldo bertambah saat dicatat, berkurang saat dilunasi.":"Saldo berkurang saat dicatat, bertambah saat dikembalikan."}</p>
         </TransactionFieldRow>}
+        {!isDebt && merchantField}
         <TransactionFieldRow
           icon="notes"
           htmlFor={descriptionId}
