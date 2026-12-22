@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { UsersRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AccountForm } from "@/components/finance/account-form";
 import { createAccount } from "@/app/(app)/accounts/actions";
@@ -32,6 +33,8 @@ import { Label } from "@/components/ui/label";
 import { TransactionTypeSwitcher } from "@/components/transactions/transaction-type-switcher";
 import { TransactionFieldRow } from "@/components/transactions/transaction-field-row";
 import { TransactionSelect } from "@/components/transactions/transaction-select";
+import { SplitFields, newParticipant, toBill, type SplitDraft } from "@/components/transactions/split-fields";
+import { splitAmounts, validNames } from "@/lib/transactions/split-bill";
 import { ToggleSwitch } from "@/components/transactions/toggle-switch";
 import {
   SelectionScreen,
@@ -84,6 +87,7 @@ type FieldErrors = Partial<
     | "frequency"
     | "end_date"
     | "debt_due_date"
+    | "split"
     | "merchant",
     string
   >
@@ -183,7 +187,10 @@ export function TransactionForm({
   // can instead pick a Berakhir date. interval_count is fixed at 1 (no interval
   // field).
   const isCreate = mode === "create";
-  const canCreateRecurring = isCreate && allowRecurring && !isDebt;
+  const [split, setSplit] = useState<SplitDraft | null>(null);
+  const splitId = useId();
+  const splitKey = useRef<string | null>(null);
+  const canCreateRecurring = isCreate && allowRecurring && !isDebt && !split;
   const [recurring, setRecurring] = useState(false);
   const [frequency, setFrequency] = useState<string>("monthly");
   // Indefinite defaults to checked: it preserves today's behaviour (the create
@@ -312,7 +319,7 @@ export function TransactionForm({
   const destinationPickerRef = useRef<HTMLDivElement>(null);
 
   // Type-dependent hero label. Transfer has no income/expense direction.
-  const amountLabel = isDebt
+  const amountLabel = split ? "Total patungan" : isDebt
     ? transactionType === "debt" ? "Nominal Utang" : "Nominal Piutang"
     : isIncome
     ? "Nominal Pemasukan"
@@ -349,6 +356,8 @@ export function TransactionForm({
   function handleDuplicatePick(original: DuplicateTransaction) {
     if (!isTransactionType(original.transaction_type)) return;
     setTransactionType(original.transaction_type);
+    setSplit(null);
+    setDebtDueDate("");
     setAmountInput(transactionAmountInputFromValue(original.amount));
 
     // Archived/deleted accounts cannot be silently reused.
@@ -399,6 +408,10 @@ export function TransactionForm({
   // never submitted (mirrors the server, which nulls them anyway).
   function handleTypeChange(nextType: string) {
     if (categoryCreating) return;
+    if (nextType !== "expense" && split) {
+      setSplit(null);
+      setDebtDueDate("");
+    }
     setTransactionType(nextType);
     if (isDebtOpeningType(nextType) || isDebt) { setRecurring(false); setDebtDueDate(""); setCategoryId(""); setDestinationAccountId(""); }
     setShowCategoryCreator(false);
@@ -518,8 +531,13 @@ export function TransactionForm({
       }
     }
 
-    if (isDebt) {
-      if (!merchant.trim() || merchant.trim().length>200) errors.merchant = "Isi nama pihak yang terkait.";
+    if (split) {
+      const bill = toBill(split);
+      if (!validNames(bill)) errors.split = "Isi nama yang berbeda untuk setiap peserta.";
+      else if (!splitAmounts(amount ?? 0, bill)) errors.split = "Pastikan porsi kamu dan tiap peserta lebih dari nol.";
+    }
+    if (isDebt || split) {
+      if (isDebt && (!merchant.trim() || merchant.trim().length>200)) errors.merchant = "Isi nama pihak yang terkait.";
       if (!isValidTransactionDate(debtDueDate) || (isValidTransactionDate(transactionAt) && debtDueDate < transactionAt)) errors.debt_due_date = "Pilih tanggal estimasi yang tidak mendahului tanggal transaksi.";
       if (transactionAt > jakartaDate(new Date())) errors.transaction_at = "Tanggal transaksi tidak boleh setelah hari ini.";
     }
@@ -559,8 +577,9 @@ export function TransactionForm({
         description: trimmedDescription.length > 0 ? trimmedDescription : null,
         merchant: trimmedMerchant.length > 0 ? trimmedMerchant : null,
         recurring: useRecurring,
-        debt_due_date: isDebt ? debtDueDate : undefined,
-        idempotency_key: isDebt ? (debtRequestId.current ??= crypto.randomUUID()) : useRecurring ? (recurringRequestId.current ??= crypto.randomUUID()) : undefined,
+        split: split ? toBill(split) : undefined,
+        debt_due_date: isDebt || split ? debtDueDate : undefined,
+        idempotency_key: split ? (splitKey.current ??= crypto.randomUUID()) : isDebt ? (debtRequestId.current ??= crypto.randomUUID()) : useRecurring ? (recurringRequestId.current ??= crypto.randomUUID()) : undefined,
         frequency: useRecurring ? frequency : null,
         interval_count: useRecurring ? 1 : null,
         recurring_indefinite: useRecurring ? indefinite : undefined,
@@ -582,6 +601,8 @@ export function TransactionForm({
     setMerchant("");
     setDebtDueDate("");
     debtRequestId.current = null;
+    setSplit(null);
+    splitKey.current = null;
     setRecurring(false);
     setFrequency("monthly");
     setIndefinite(true);
@@ -623,7 +644,7 @@ export function TransactionForm({
     const actualDate = String(data.get("transaction_at") ?? "");
     const actualDueDate = String(data.get("debt_due_date") ?? "");
     setTransactionAt(actualDate);
-    if (isDebt) setDebtDueDate(actualDueDate);
+    if (isDebt || split) setDebtDueDate(actualDueDate);
     const { errors, input } = validateClient(actualDate, actualDueDate);
     setFieldErrors(errors);
     if (!input) {
@@ -663,6 +684,19 @@ export function TransactionForm({
       toast({ tone: "error", message: result.message });
     });
   }
+
+  const merchantField = (
+    <TransactionFieldRow icon="store" htmlFor={merchantId} label={isDebt ? (transactionType==="debt"?"Pinjam dari":"Dipinjamkan kepada") : "Toko"} error={fieldErrors.merchant ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.merchant}</p> : null}>
+      <Input
+        id={merchantId}
+        value={merchant}
+        onChange={(e) => setMerchant(e.target.value)}
+        className="h-11"
+        placeholder={isDebt ? "Nama orang atau pihak" : "Opsional, misal: Kopi Kenangan"}
+        autoComplete="off"
+      />
+    </TransactionFieldRow>
+  );
 
   const submitLabel = submitText ?? (mode === "create" ? "Simpan & selesai" : "Simpan perubahan");
 
@@ -713,7 +747,7 @@ export function TransactionForm({
                 value={transactionAt}
                 required
                 disabled={busy}
-                max={isDebt ? jakartaDate(new Date()) : undefined}
+                max={isDebt || split ? jakartaDate(new Date()) : undefined}
                 aria-invalid={Boolean(fieldErrors.transaction_at)}
                 aria-describedby={fieldErrors.transaction_at ? dateErrId : undefined}
                 placeholder="Pilih tanggal"
@@ -931,20 +965,44 @@ export function TransactionForm({
           </TransactionFieldRow>
         ) : null}
 
-        <TransactionFieldRow icon="store" htmlFor={merchantId} label={isDebt ? (transactionType==="debt"?"Pinjam dari":"Dipinjamkan kepada") : "Toko"} error={fieldErrors.merchant ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.merchant}</p> : null}>
-          <Input
-            id={merchantId}
-            value={merchant}
-            onChange={(e) => setMerchant(e.target.value)}
-            className="h-11"
-            placeholder={isDebt ? "Nama orang atau pihak" : "Opsional, misal: Kopi Kenangan"}
-            autoComplete="off"
-          />
-        </TransactionFieldRow>
-
-        {isDebt && <TransactionFieldRow icon="calendar_month" htmlFor={debtDueId} label={transactionType==="debt"?"Estimasi pembayaran":"Estimasi pengembalian"} error={fieldErrors.debt_due_date ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.debt_due_date}</p> : null}>
+        {isDebt && merchantField}
+        {isCreate && allowDebt && transactionType === "expense" && !recurring && (
+          <>
+            <div className="px-4 py-3">
+              <div className="relative flex items-center gap-3 rounded-xl border border-secondary/50 bg-secondary-container/50 p-3 hover:bg-secondary-container focus-within:ring-2 focus-within:ring-ring">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-on-secondary-container text-secondary-container">
+                  <UsersRound size={22} aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <label htmlFor={splitId}
+                    className="cursor-pointer text-base font-semibold text-on-secondary-container after:absolute after:inset-0 after:rounded-xl">
+                    Patungan
+                  </label>
+                  <p id={`${splitId}-hint`} className="mt-1 text-body-sm text-on-surface">
+                    {split ? "Hanya porsi kamu yang mengurangi anggaran." : "Bagi tagihan dengan teman dan catat piutangnya otomatis."}
+                  </p>
+                </div>
+                <ToggleSwitch id={splitId} checked={Boolean(split)} disabled={busy}
+                  aria-describedby={`${splitId}-hint`}
+                  className="z-10 [&>span]:border-input"
+                  onCheckedChange={checked => {
+                    setSplit(checked === true ? { mode: "equal", people: [newParticipant()] } : null);
+                    setDebtDueDate("");
+                    setFieldErrors(prev => ({ ...prev, split: undefined, debt_due_date: undefined }));
+                  }} />
+              </div>
+            </div>
+            {split && <SplitFields draft={split} total={parseTransactionAmountInput(amountInput) ?? 0}
+              busy={busy} error={fieldErrors.split} change={draft => {
+                setSplit(draft);
+                setFieldErrors(prev => ({ ...prev, split: undefined }));
+              }} />}
+          </>
+        )}
+        {(isDebt || split) && <TransactionFieldRow icon="calendar_month" htmlFor={debtDueId} label={transactionType==="debt"?"Estimasi pembayaran":"Estimasi pengembalian"} error={fieldErrors.debt_due_date ? <p role="alert" className="text-body-sm text-expense">{fieldErrors.debt_due_date}</p> : null}>
           <TransactionDateField
             id={debtDueId}
+            inlineCalendar={Boolean(split)}
             name="debt_due_date"
             required
             value={debtDueDate}
@@ -954,8 +1012,9 @@ export function TransactionForm({
             onDateChange={value => { setDebtDueDate(value); setFieldErrors(prev => ({ ...prev, debt_due_date: undefined })); }}
             aria-invalid={Boolean(fieldErrors.debt_due_date)}
           />
-          <p className="text-body-sm text-on-surface-variant">Saldo {transactionType==="debt"?"bertambah saat dicatat, berkurang saat dilunasi.":"berkurang saat dicatat, bertambah saat dikembalikan."}</p>
+          <p className="text-body-sm text-on-surface-variant">{split ? "Tanggal ini berlaku untuk semua peserta." : transactionType==="debt"?"Saldo bertambah saat dicatat, berkurang saat dilunasi.":"Saldo berkurang saat dicatat, bertambah saat dikembalikan."}</p>
         </TransactionFieldRow>}
+        {!isDebt && merchantField}
         <TransactionFieldRow
           icon="notes"
           htmlFor={descriptionId}

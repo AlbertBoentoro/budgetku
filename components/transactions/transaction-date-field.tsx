@@ -1,6 +1,7 @@
 "use client";
 
 import type { ComponentProps, FormEvent } from "react";
+import { SplitDatePicker } from "./split-date-picker";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { isValidTransactionDate } from "@/lib/transaction-date-navigation";
@@ -10,6 +11,7 @@ type TransactionDateFieldProps = Omit<ComponentProps<"input">, "type" | "value" 
   placeholder: string;
   onDateChange: (value: string) => void;
   className?: string;
+  inlineCalendar?: boolean;
   variant?: "field" | "navigator";
 };
 const formatter = new Intl.DateTimeFormat("id-ID", {
@@ -19,7 +21,12 @@ const formatter = new Intl.DateTimeFormat("id-ID", {
 /** The native date control remains the real focusable, tappable form field.
  * Its visual layer avoids iOS's blank empty date UI and intrinsic date width.
  */
-export function TransactionDateField({ value, placeholder, onDateChange, className, disabled, variant = "field", ...props }: TransactionDateFieldProps) {
+export function TransactionDateField({ value, placeholder, onDateChange, className, disabled, inlineCalendar, variant = "field", ...props }: TransactionDateFieldProps) {
+  if (inlineCalendar) {
+    return <SplitDatePicker id={props.id} name={props.name} value={value} disabled={disabled}
+      min={typeof props.min === "string" ? props.min : undefined} invalid={props["aria-invalid"] === true}
+      placeholder={placeholder} onDateChange={onDateChange} />;
+  }
   const valid = isValidTransactionDate(value);
   function sync(event: FormEvent<HTMLInputElement>) {
     onDateChange(event.currentTarget.value);

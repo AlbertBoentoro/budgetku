@@ -1,5 +1,6 @@
 "use server";
 
+import { splitRows, type SplitBill } from "@/lib/transactions/split-bill";
 import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
@@ -24,6 +25,7 @@ export interface TransactionFormInput {
   // Recurrence is opt-in from the create form via a checkbox. When `recurring`
   // is true, a recurring_transactions template is created alongside the normal
   // transaction. These fields are ignored on update.
+  split?: SplitBill;
   debt_due_date?: string;
   recurring?: boolean;
   idempotency_key?: string;
@@ -256,6 +258,32 @@ export async function createTransaction(
 
   if (!user) {
     return { ok: false, message: "Sesi berakhir. Silakan masuk kembali." };
+  }
+
+  if (input.split !== undefined) {
+    const due = input.debt_due_date;
+    const key = input.idempotency_key;
+    if (input.transaction_type !== "expense" || input.recurring || input.destination_account_id ||
+        !due || !isValidDateString(due) || due < input.transaction_at ||
+        input.transaction_at > jakartaDate(new Date()) ||
+        !key || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key)) {
+      return { ok: false, message: "Periksa jenis transaksi dan tanggal patungan." };
+    }
+    const guard = await guardTransaction(supabase, user.id, input);
+    if (guard) return guard;
+    const rows = splitRows(user.id, input, input.split, due, key);
+    if (!rows) return { ok: false, message: "Periksa nama dan nominal peserta patungan." };
+
+    // One INSERT for the whole bill. A retry conflicts on the expense ID
+    // and rolls back every new receivable in the same statement.
+    const { error } = await supabase.from("transactions").insert(rows);
+    if (error) return { ok: false, message: error.code === "23505"
+      ? "Patungan mungkin sudah tercatat. Periksa riwayat transaksi."
+      : "Patungan gagal disimpan. Periksa isian dan coba lagi." };
+    for (const path of ["/transactions", "/transactions/debts", "/accounts", "/dashboard", "/budget"]) {
+      revalidatePath(path);
+    }
+    return { ok: true };
   }
 
   if (isDebtOpeningType(input.transaction_type)) {
