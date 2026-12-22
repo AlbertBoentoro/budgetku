@@ -75,7 +75,7 @@ export function TransactionLedgerRow({
   return (
     <li className="flex items-center gap-3 px-4 py-3">
       <Link
-        href={isDebt ? "/transactions/debts" : `/transactions/${transaction.id}/edit`}
+        href={transaction.split_id ? `/transactions/split/${transaction.split_id}` : isDebt ? "/transactions/debts" : `/transactions/${transaction.id}/edit`}
         className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${transactionTypeIconClass(transaction.transaction_type)}`}>
@@ -87,7 +87,7 @@ export function TransactionLedgerRow({
           </span>
           {metaText ? (
             <span className="truncate text-body-sm text-on-surface-variant">
-              {metaText}
+              {transaction.split_id && "Patungan · "}{metaText}
             </span>
           ) : null}
         </span>
@@ -99,7 +99,7 @@ export function TransactionLedgerRow({
           className="text-body-md font-semibold"
         />
       </Link>
-      {!isDebt && <RowActionsMenu
+      {!isDebt && !transaction.split_id && <RowActionsMenu
         id={transaction.id}
         label={primaryLabel}
         onError={onError}

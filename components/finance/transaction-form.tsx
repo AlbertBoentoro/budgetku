@@ -62,6 +62,7 @@ interface TransactionFormProps {
   incomeCategories: CategoryRow[];
   expenseCategories: CategoryRow[];
   initialValues?: TransactionFormInitialValues;
+  groupEdit?: {id:string; revision:number; due:string; draft:SplitDraft};
   defaultTransactionDate?: string;
   // Retained for compatibility with existing callers; the ledger now defaults to all months.
   currentMonth: string;
@@ -113,6 +114,7 @@ export function TransactionForm({
   incomeCategories,
   expenseCategories,
   initialValues,
+  groupEdit,
   defaultTransactionDate,
   allowRecurring = true,
   allowDebt = false,
@@ -177,7 +179,7 @@ export function TransactionForm({
     initialValues?.description ?? "",
   );
   const [merchant, setMerchant] = useState(initialValues?.merchant ?? "");
-  const [debtDueDate,setDebtDueDate] = useState("");
+  const [debtDueDate,setDebtDueDate] = useState(groupEdit?.due ?? "");
   const debtDueId = useId();
   const debtRequestId = useRef<string|null>(null);
   const isDebt = allowDebt && mode==="create" && isDebtOpeningType(transactionType);
@@ -187,7 +189,7 @@ export function TransactionForm({
   // can instead pick a Berakhir date. interval_count is fixed at 1 (no interval
   // field).
   const isCreate = mode === "create";
-  const [split, setSplit] = useState<SplitDraft | null>(null);
+  const [split, setSplit] = useState<SplitDraft | null>(groupEdit?.draft ?? null);
   const splitId = useId();
   const splitKey = useRef<string | null>(null);
   const canCreateRecurring = isCreate && allowRecurring && !isDebt && !split;
@@ -533,7 +535,9 @@ export function TransactionForm({
 
     if (split) {
       const bill = toBill(split);
-      if (!validNames(bill)) errors.split = "Isi nama yang berbeda untuk setiap peserta.";
+      if (bill.people.some(p => p.due && (!isValidTransactionDate(p.due) || p.due < transactionAt))) {
+        errors.split = "Tanggal peserta tidak boleh sebelum transaksi.";
+      } else if (!validNames(bill)) errors.split = "Isi nama yang berbeda untuk setiap peserta.";
       else if (split.mode === "manual" && split.people.some(p => p.rejected)) {
         errors.split = "Periksa lagi nominal yang melewati batas.";
       } else if (!splitAmounts(amount ?? 0, bill)) {
@@ -583,6 +587,8 @@ export function TransactionForm({
         description: trimmedDescription.length > 0 ? trimmedDescription : null,
         merchant: trimmedMerchant.length > 0 ? trimmedMerchant : null,
         recurring: useRecurring,
+        groupId: groupEdit?.id,
+        revision: groupEdit?.revision,
         split: split ? toBill(split) : undefined,
         debt_due_date: isDebt || split ? debtDueDate : undefined,
         idempotency_key: split ? (splitKey.current ??= crypto.randomUUID()) : isDebt ? (debtRequestId.current ??= crypto.randomUUID()) : useRecurring ? (recurringRequestId.current ??= crypto.randomUUID()) : undefined,
@@ -648,7 +654,8 @@ export function TransactionForm({
     // just committed by the iOS date picker before React has rerendered.
     const data = new FormData(e.currentTarget);
     const actualDate = String(data.get("transaction_at") ?? "");
-    const actualDueDate = String(data.get("debt_due_date") ?? "");
+    const actualDueDate = String(data.get("debt_due_date") ?? "") ||
+      (split?.people.every(p=>p.due) ? split.people[0]?.due ?? "" : "");
     setTransactionAt(actualDate);
     if (isDebt || split) setDebtDueDate(actualDueDate);
     const { errors, input } = validateClient(actualDate, actualDueDate);
@@ -717,12 +724,12 @@ export function TransactionForm({
       >
         <div className="flex flex-col gap-2">
           <span id={typeLabelId} className="sr-only">Jenis transaksi</span>
-          <TransactionTypeSwitcher
+          {!groupEdit && <TransactionTypeSwitcher
             value={transactionType}
             onChange={handleTypeChange}
             labelId={typeLabelId}
             allowDebt={allowDebt && isCreate}
-          />
+          />}
           {fieldErrors.transaction_type ? (
             <p role="alert" className="text-body-sm text-expense">
               {fieldErrors.transaction_type}
@@ -972,7 +979,7 @@ export function TransactionForm({
         ) : null}
 
         {isDebt && merchantField}
-        {isCreate && allowDebt && transactionType === "expense" && !recurring && (
+        {(isCreate || groupEdit) && allowDebt && transactionType === "expense" && !recurring && (
           <>
             <div className="px-4 py-3">
               <div className="relative flex items-center gap-3 rounded-xl border border-secondary/50 bg-secondary-container/50 p-3 hover:bg-secondary-container focus-within:ring-2 focus-within:ring-ring">
@@ -988,7 +995,7 @@ export function TransactionForm({
                     {split ? "Hanya porsi kamu yang mengurangi anggaran." : "Bagi tagihan dengan teman dan catat piutangnya otomatis."}
                   </p>
                 </div>
-                <ToggleSwitch id={splitId} checked={Boolean(split)} disabled={busy}
+                <ToggleSwitch id={splitId} checked={Boolean(split)} disabled={busy || !!groupEdit}
                   aria-describedby={`${splitId}-hint`}
                   className="z-10 [&>span]:border-input"
                   onCheckedChange={checked => {
@@ -998,7 +1005,7 @@ export function TransactionForm({
                   }} />
               </div>
             </div>
-            {split && <SplitFields draft={split} total={parseTransactionAmountInput(amountInput) ?? 0}
+            {split && <SplitFields minimum={transactionAt} commonDue={debtDueDate} draft={split} total={parseTransactionAmountInput(amountInput) ?? 0}
               busy={busy} error={fieldErrors.split} change={draft => {
                 setSplit(draft);
                 setFieldErrors(prev => ({ ...prev, split: undefined }));
@@ -1018,7 +1025,7 @@ export function TransactionForm({
             onDateChange={value => { setDebtDueDate(value); setFieldErrors(prev => ({ ...prev, debt_due_date: undefined })); }}
             aria-invalid={Boolean(fieldErrors.debt_due_date)}
           />
-          <p className="text-body-sm text-on-surface-variant">{split ? "Tanggal ini berlaku untuk semua peserta." : transactionType==="debt"?"Saldo bertambah saat dicatat, berkurang saat dilunasi.":"Saldo berkurang saat dicatat, bertambah saat dikembalikan."}</p>
+          <p className="text-body-sm text-on-surface-variant">{split ? "Tanggal bersama berlaku untuk teman yang tidak memilih tanggal sendiri." : transactionType==="debt"?"Saldo bertambah saat dicatat, berkurang saat dilunasi.":"Saldo berkurang saat dicatat, bertambah saat dikembalikan."}</p>
         </TransactionFieldRow>}
         {!isDebt && merchantField}
         <TransactionFieldRow

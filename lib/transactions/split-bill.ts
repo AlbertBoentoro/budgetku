@@ -3,7 +3,7 @@ import { buildTransactionInsertPayload, type TransactionPayloadInput } from "./p
 
 export type SplitBill = {
   mode: "equal" | "manual";
-  people: { name: string; amount: number }[];
+  people: { name: string; amount: number; due?: string }[];
 };
 
 export const maxParticipants = 50;
@@ -62,7 +62,7 @@ export function splitRows(userId: string, input: TransactionPayloadInput, bill: 
   const receivables = bill.people.map((person, index) => ({
     ...base, amount: amounts[index + 1],
     id: amounts[0] === 0 && index === 0 ? requestId : crypto.randomUUID(),
-    transaction_type: "receivable", category_id: null, debt_due_date: due,
+    transaction_type: "receivable", category_id: null, debt_due_date: person.due || due,
     merchant: person.name.trim(), description: note.slice(0, 1000),
   }));
   if (amounts[0] === 0) return receivables;

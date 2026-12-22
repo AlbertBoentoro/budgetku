@@ -96,7 +96,7 @@ test("new manual transactions default to today's Jakarta date without changing d
  assert.equal(jakartaDate(new Date("2026-12-13T17:00:00Z")),"2026-12-14");
  assert.match(page,/defaultTransactionDate=\{jakartaDate\(new Date\(\)\)\}/);
  assert.match(form,/mode === "create" && !initialValues\s*\? toDateInputValue\(defaultTransactionDate\)\s*:\s*toDateInputValue\(initialValues\?\.transaction_at\)/);
- assert.match(form,/\[debtDueDate,setDebtDueDate\] = useState\(""\)/);
+ assert.match(form,/\[debtDueDate,setDebtDueDate\] = useState\(groupEdit\?\.due \?\? ""\)/);
  assert.match(form,/setDebtDueDate\(""\)/);
  assert.match(form,/if \(mode === "create" && !initialValues && !transactionAt\)/);
 });

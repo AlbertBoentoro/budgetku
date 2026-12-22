@@ -1,3 +1,4 @@
+import { SplitDatePicker } from "./split-date-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatIdrCurrency as money } from "@/lib/idr-money";
@@ -6,7 +7,7 @@ import { manualBalance, maxParticipants, splitAmounts, type SplitBill } from "@/
 
 export type SplitDraft = {
   mode: SplitBill["mode"];
-  people: { id: string; name: string; raw: string; rejected?: boolean }[];
+  people: { id: string; name: string; raw: string; due?: string; rejected?: boolean }[];
 };
 
 export function newParticipant() {
@@ -16,13 +17,16 @@ export function newParticipant() {
 export function toBill(draft: SplitDraft): SplitBill {
   return {
     mode: draft.mode,
-    people: draft.people.map(({ name, raw }) => ({
+    people: draft.people.map(({ name, raw, due }) => ({
+      due,
       name, amount: parseTransactionAmountInput(raw.replace(/,$/, "")) ?? 0,
     })),
   };
 }
 
-export function SplitFields({ draft, change, total, error, busy }: {
+export function SplitFields({ draft, change, total, error, busy, minimum, commonDue }: {
+  minimum: string;
+  commonDue: string;
   draft: SplitDraft;
   change: (draft: SplitDraft) => void;
   total: number;
@@ -36,7 +40,7 @@ export function SplitFields({ draft, change, total, error, busy }: {
   const manual = mode === "manual";
   const mine = manual && total > 0 && personal >= 0 ? personal : shares?.[0];
   const full = manual && total > 0 && personal <= 0;
-  function patch(index: number, field: "name" | "raw", value: string) {
+  function patch(index: number, field: "name" | "raw" | "due", value: string) {
     const person = people[index];
     let next = { ...person, [field]: value };
     if (field === "raw") {
@@ -112,6 +116,12 @@ export function SplitFields({ draft, change, total, error, busy }: {
               </div>
             </>
           ) : <p className="text-body-sm tabular-nums">Piutang {shares ? money(shares[i + 1]) : "—"}</p>}
+          {(people.length > 1 || person.due) && <div className="grid gap-1">
+            <label className="text-body-sm" htmlFor={person.id+"-due"}>Estimasi peserta {i+2}</label>
+            <SplitDatePicker id={person.id+"-due"} value={person.due || commonDue} min={minimum}
+              placeholder="Ikuti tanggal bersama" disabled={busy} onDateChange={v=>patch(i,"due",v)} />
+            {person.due && <Button type="button" variant="link" className="h-11" onClick={()=>patch(i,"due","")}>Ikuti tanggal bersama</Button>}
+          </div>}
         </div>
       ))}
       {people.length < maxParticipants && <Button type="button" className="h-11" variant="outline" disabled={full}

@@ -79,6 +79,7 @@ async function EditTransactionContent({ params }: EditTransactionPageProps) {
   }
 
   const transaction = data as TransactionRow;
+  if (transaction.split_id) return <Link href={`/transactions/split/${transaction.split_id}`}>Kelola patungan</Link>;
   if (isDebtLedgerType(transaction.transaction_type)) return <div className="flex flex-col gap-3"><p>Utang dan piutang dikelola di halaman Utang &amp; Piutang agar riwayat pelunasan tetap utuh.</p><Button asChild><Link href="/transactions/debts">Kelola utang &amp; piutang</Link></Button></div>;
 
   const [accounts, incomeCategories, expenseCategories] = await Promise.all([

@@ -18,3 +18,21 @@ export async function resolveDebt(input:{id:string;decision:"settle"|"reschedule
  revalidatePath("/","layout");
  return {ok:true};
 }
+
+export async function changeGroup(input:{
+  groupId:string; revision:number; requestId:string; kind:"pay"|"reschedule"|"cancel";
+  origin?:string; amount?:number; account?:string; date?:string;
+}):Promise<DebtActionResult>{
+  const supabase=await createClient();
+  const {data:{user}}=await supabase.auth.getUser();
+  if(!user)return {ok:false,message:"Sesi berakhir. Masuk kembali."};
+  if(!["pay","reschedule","cancel"].includes(input.kind) || !Number.isInteger(input.revision) || input.revision<1)
+    return {ok:false,message:"Permintaan tidak valid."};
+  const {error}=await supabase.rpc("change_split_v1",{
+    p_group:input.groupId,p_version:input.revision,p_request:input.requestId,p_kind:input.kind,
+    p_data:{origin:input.origin,amount:input.amount,account:input.account,date:input.date},
+  });
+  if(error)return {ok:false,message:"Periksa sisa piutang dan tanggal. Muat ulang jika patungan telah berubah."};
+  revalidatePath("/","layout");
+  return {ok:true};
+}
