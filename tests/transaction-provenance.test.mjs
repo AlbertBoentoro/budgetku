@@ -157,7 +157,8 @@ test("create and edit write the same editable fields, so balances move the same 
 
 test("server actions use the insert builder for create and the update builder for edit", () => {
   const actions = readFileSync(new URL("../app/(app)/transactions/actions.ts", import.meta.url), "utf8");
-  assert.match(actions, /\.insert\(buildTransactionInsertPayload\(user\.id, input\)\)/);
+  assert.match(actions, /\.rpc\("create_manual_transaction_v1", \{\s*p_request: key,\s*p_row: buildTransactionInsertPayload\(user\.id, input\)/);
+  assert.doesNotMatch(actions, /\.insert\(buildTransactionInsertPayload/);
   assert.match(actions, /\.update\(buildTransactionUpdatePayload\(input\)\)\s*\n\s*\.eq\("id", id\)\s*\n\s*\.eq\("user_id", user\.id\)/);
   assert.doesNotMatch(actions, /source:\s*"manual"/, "provenance must only be set in lib/transactions/payload.ts");
   assert.doesNotMatch(actions, /function buildPayload\b/);

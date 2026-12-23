@@ -321,16 +321,20 @@ export async function deleteAccount(id: string): Promise<ActionResult> {
     };
   }
 
-  const { error } = await supabase
+  const { data: deleted, error } = await supabase
     .from("accounts")
     .delete()
     .eq("id", id)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .select("id")
+    .maybeSingle();
 
-  if (error) {
+  if (error || !deleted) {
     return {
       ok: false,
-      message: "Rekening gagal dihapus. Silakan coba lagi.",
+      message: error?.code === "23503"
+        ? "Rekening masih dipakai. Arsipkan agar riwayat tetap aman."
+        : "Rekening gagal dihapus. Muat ulang dan periksa rekening.",
     };
   }
 

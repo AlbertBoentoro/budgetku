@@ -132,6 +132,7 @@ export function TransactionForm({
   const busy = isPending || leaving;
   // Reuse across retries. A failed network response cannot cause a second
   // recurring charge if the first request actually committed on the server.
+  const manualRequestId = useRef<string | null>(null);
   const recurringRequestId = useRef<string | null>(null);
 
   const [createdAccounts, setCreatedAccounts] = useState<AccountRow[]>([]);
@@ -591,7 +592,9 @@ export function TransactionForm({
         revision: groupEdit?.revision,
         split: split ? toBill(split) : undefined,
         debt_due_date: isDebt || split ? debtDueDate : undefined,
-        idempotency_key: split ? (splitKey.current ??= crypto.randomUUID()) : isDebt ? (debtRequestId.current ??= crypto.randomUUID()) : useRecurring ? (recurringRequestId.current ??= crypto.randomUUID()) : undefined,
+        idempotency_key: split ? (splitKey.current ??= crypto.randomUUID()) : isDebt ? (debtRequestId.current ??= crypto.randomUUID())
+          : useRecurring ? (recurringRequestId.current ??= crypto.randomUUID())
+          : mode === "create" ? (manualRequestId.current ??= crypto.randomUUID()) : undefined,
         frequency: useRecurring ? frequency : null,
         interval_count: useRecurring ? 1 : null,
         recurring_indefinite: useRecurring ? indefinite : undefined,
@@ -612,6 +615,7 @@ export function TransactionForm({
     setDescription("");
     setMerchant("");
     setDebtDueDate("");
+    manualRequestId.current = null;
     debtRequestId.current = null;
     setSplit(null);
     splitKey.current = null;
