@@ -50,7 +50,9 @@ function toRowView(account: AccountRow, balance: number, incomplete: boolean): A
     balance,
     archived: account.is_archived,
     credit: account.credit_limit == null || incomplete ? undefined : {
-      limit: account.credit_limit, statement: account.statement_day, due: account.due_day,
+      limit: account.credit_limit,
+      statement: account.account_type === "credit_card" ? account.statement_day : null,
+      due: account.due_day,
     },
   };
 }

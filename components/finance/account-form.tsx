@@ -139,7 +139,7 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
         initial_balance: credit ? 0 : balance,
         ...(credit ? {
           credit_limit: balance,
-          statement_day: statementDay ? Number(statementDay) : null,
+          statement_day: accountType === "credit_card" && statementDay ? Number(statementDay) : null,
           due_day: dueDay ? Number(dueDay) : null,
         } : {}),
         ...(mode === "edit" ? { expected_current_balance: initialValues?.current_balance } : {}),
@@ -277,20 +277,21 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
       {credit && (
         <fieldset className="min-w-0">
           <legend className="mb-2 text-sm font-medium">Jadwal bulanan (opsional)</legend>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {([
-              ["Tanggal cetak tagihan", statementDay, setStatementDay],
-              ["Tanggal jatuh tempo", dueDay, setDueDay],
-            ] as const).map(([title, value, setDay]) => (
-              <label key={title} className="flex min-w-0 flex-col gap-2 text-sm">
-                {title}
-                <select value={value} onChange={event => setDay(event.target.value)}
-                  className="h-11 w-full rounded-md border border-input bg-transparent px-3 text-base focus-visible:ring-2 focus-visible:ring-ring">
-                  <option value="">Tidak diatur</option>
-                  {Array.from({length: 31}, (_, i) => <option key={i} value={i+1}>{i+1}</option>)}
-                </select>
-              </label>
-            ))}
+          <div className="flex flex-col gap-4">
+            {accountType === "credit_card" && (
+              <MonthlyDayPicker
+                title="Tanggal tagihan terbit"
+                value={statementDay}
+                onChange={setStatementDay}
+                disabled={isPending}
+              />
+            )}
+            <MonthlyDayPicker
+              title="Tanggal jatuh tempo"
+              value={dueDay}
+              onChange={setDueDay}
+              disabled={isPending}
+            />
           </div>
         </fieldset>
       )}
@@ -316,5 +317,53 @@ export function AccountForm({ mode, action, initialValues, cancelHref = "/accoun
         )}
       </div>
     </form>
+  );
+}
+
+function MonthlyDayPicker({ title, value, onChange, disabled }: {
+  title: string;
+  value: string;
+  onChange: (day: string) => void;
+  disabled: boolean;
+}) {
+  const titleId = useId();
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border border-outline-variant bg-surface-container-lowest p-4">
+      <h2 id={titleId} className="border-b border-outline-variant pb-3 text-center text-title-lg font-semibold">
+        {title}
+      </h2>
+      <div className="grid grid-cols-7 gap-y-2" role="group" aria-labelledby={titleId}>
+        {Array.from({ length: 31 }, (_, i) => {
+          const day = String(i + 1);
+          const selected = day === value;
+          return (
+            <button
+              key={day}
+              type="button"
+              disabled={disabled}
+              aria-label={`Tanggal ${day}`}
+              aria-pressed={selected}
+              onClick={() => onChange(day)}
+              className={cn(
+                "mx-auto flex aspect-square w-full max-w-12 items-center justify-center rounded-full text-body-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50",
+                selected ? "bg-primary text-primary-foreground" : "text-on-surface hover:bg-surface-container",
+              )}
+            >
+              {day}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-x-3 text-body-sm text-on-surface-variant">
+        <span aria-live="polite">{value ? `Setiap tanggal ${value}` : "Tidak diatur"}</span>
+        {value && (
+          <button type="button" disabled={disabled} onClick={() => onChange("")}
+            aria-label={`Hapus ${title.toLowerCase()}`}
+            className="min-h-11 font-medium text-primary underline underline-offset-4">
+            Hapus tanggal
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

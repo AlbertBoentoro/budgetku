@@ -12,7 +12,10 @@ for (const account_type of ["credit_card", "paylater"]) {
       assert.ok(errors({credit_limit}).credit_limit);
     }
     assert.ok(errors({initial_balance:5000000}).initial_balance);
-    assert.ok(errors({statement_day:0}).statement_day);
+    assert.equal(Boolean(errors({statement_day:0}).statement_day), account_type === "credit_card");
+    const settings = creditFields({...input, statement_day:12, due_day:27});
+    assert.equal(settings.statement_day, account_type === "credit_card" ? 12 : null);
+    assert.equal(settings.due_day, 27);
     assert.ok(errors({due_day:32}).due_day);
     assert.equal(creditFields(input).credit_limit, 5000000);
     assert.equal(creditFields({...input, account_type:"bank"}).credit_limit, null);
@@ -44,4 +47,18 @@ test("successful creation clears all account and credit fields", () => {
   const source = readFileSync(new URL("../components/finance/account-form.tsx", import.meta.url), "utf8");
   const reset = source.split('if (result.ok) {')[1].split('router.push')[0];
   for (const value of ['setName("")', 'setAccountType(ACCOUNT_TYPES[0].value)', 'setBalanceInput("")', 'setStatementDay("")', 'setDueDay("")']) assert.ok(reset.includes(value), value);
+});
+
+test("credit schedules use independent optional calendars and PayLater only shows due day", () => {
+  const source = readFileSync(new URL("../components/finance/account-form.tsx", import.meta.url), "utf8");
+  const schedule = source.split("Jadwal bulanan (opsional)")[1].split("</fieldset>")[0];
+  assert.doesNotMatch(schedule, /<select/);
+  assert.match(schedule, /accountType === "credit_card" && \(\s*<MonthlyDayPicker\s+title="Tanggal tagihan terbit"\s+value=\{statementDay\}\s+onChange=\{setStatementDay\}/);
+  assert.match(schedule, /\)\}\s*<MonthlyDayPicker\s+title="Tanggal jatuh tempo"\s+value=\{dueDay\}\s+onChange=\{setDueDay\}/);
+  const picker = source.split("function MonthlyDayPicker")[1];
+  assert.match(picker, /grid-cols-7/);
+  assert.match(picker, /length: 31/);
+  assert.match(picker, /aria-pressed=\{selected\}/);
+  assert.ok(picker.includes("onChange(day)"));
+  assert.ok(picker.includes('onChange("")'));
 });
