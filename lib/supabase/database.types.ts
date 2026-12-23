@@ -884,6 +884,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_manual_transaction_v1: { Args: { p_request: string; p_row: Json }; Returns: string }
       change_split_v1: { Args: {p_group:string;p_version:number;p_request:string;p_kind:string;p_data:Json}; Returns:number }
       consume_action_limit_v1: { Args: { p_action: string }; Returns: number }
       create_debt_v1: { Args: { p_id: string; p_kind: string; p_account: string; p_amount: number; p_date: string; p_due: string; p_counterparty: string; p_description: string | null }; Returns: string }

@@ -358,18 +358,27 @@ export async function createTransaction(
     return { ok: true };
   }
 
-  const { error } = await supabase
-    .from("transactions")
-    .insert(buildTransactionInsertPayload(user.id, input));
+  const key = input.idempotency_key;
+  if (!key || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)) {
+    return { ok: false, message: "Muat ulang formulir sebelum mencatat transaksi." };
+  }
 
-  if (error) {
+  const { data, error } = await supabase.rpc("create_manual_transaction_v1", {
+    p_request: key,
+    p_row: buildTransactionInsertPayload(user.id, input),
+  });
+  if (error || !data) {
     return {
       ok: false,
-      message: "Transaksi gagal disimpan. Silakan coba lagi.",
+      message: error?.code === "P0409"
+        ? "Permintaan ini sudah diproses dengan data berbeda. Periksa riwayat sebelum membuat transaksi baru."
+        : "Penyimpanan belum terkonfirmasi. Coba lagi dari formulir ini.",
     };
   }
 
-  revalidatePath("/transactions");
+  for (const path of ["/transactions", "/dashboard", "/accounts", "/budget", "/reports"]) {
+    revalidatePath(path);
+  }
   return { ok: true };
 }
 
