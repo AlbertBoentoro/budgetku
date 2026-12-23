@@ -1,3 +1,4 @@
+import { ledgerDayLabel, ledgerToday } from "@/lib/transactions/ledger-date";
 import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
 import { isDebtOpeningType } from "@/lib/transactions/debt-lifecycle";
 import {
@@ -346,34 +347,16 @@ function dayKeyOf(value: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-// Long Indonesian date from a "YYYY-MM-DD" key, built on a UTC basis so the
-// label never drifts by a zone (same approach as formatMonthLabel).
-const dayLabelFormatter = new Intl.DateTimeFormat("id-ID", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-function longDateFromKey(key: string): string {
-  const date = new Date(`${key}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return key;
-  return dayLabelFormatter.format(date);
-}
-
 // Groups already-ordered rows (newest first) into per-day sections, preserving
 // the query order: insertion order gives newest day first, and rows inside a
 // day stay in their newest-first order. Per-day net folds income (+), expense
 // (-), and leaves transfers/unknown net-neutral (a transfer moves money between
 // the user's own accounts). "Hari Ini"/"Kemarin" are prefixed when the day key
-// matches today/yesterday on the same UTC date-only basis.
+// matches today/yesterday in Jakarta.
 export function groupTransactionsByDay<T extends GroupableTransaction>(
   rows: T[],
 ): TransactionDayGroup<T>[] {
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date();
-  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-  const yesterdayKey = yesterday.toISOString().slice(0, 10);
+  const todayKey = ledgerToday();
 
   const groups: TransactionDayGroup<T>[] = [];
   const byKey = new Map<string, TransactionDayGroup<T>>();
@@ -382,13 +365,7 @@ export function groupTransactionsByDay<T extends GroupableTransaction>(
     const key = dayKeyOf(row.transaction_at);
     let group = byKey.get(key);
     if (!group) {
-      const longDate = longDateFromKey(key);
-      const label =
-        key === todayKey
-          ? `Hari Ini \u00b7 ${longDate}`
-          : key === yesterdayKey
-            ? `Kemarin \u00b7 ${longDate}`
-            : longDate;
+      const label = ledgerDayLabel(key, todayKey);
       group = { key, label, netTotal: 0, rows: [] };
       byKey.set(key, group);
       groups.push(group);

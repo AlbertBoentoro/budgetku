@@ -1,5 +1,6 @@
 "use client";
 
+import { UsageBar } from "@/components/finance/usage-bar";
 import { useToast } from "@/components/shared/toast-provider";
 
 import { useState, useTransition } from "react";
@@ -40,17 +41,6 @@ export function BudgetItemRow({ item, monthParam, onError }: BudgetItemRowProps)
   const historyHref = budgetCategoryHistoryHref(item.category_id, monthParam);
   const pct = Math.round(usage.barPercent);
   const budgetStatus = getBudgetLimitStatus(usage.planned, usage.spent);
-  // Four distinct, static Tailwind colors. Keep classes in this component so
-  // Tailwind's component scan generates them for both light and dark mode.
-  const barColor =
-    budgetStatus === "over"
-      ? "bg-expense"
-      : budgetStatus === "at_limit"
-        ? "bg-orange-500"
-        : budgetStatus === "near"
-          ? "bg-amber-500"
-          : "bg-income";
-
   function handleDelete() {
     const confirmed = window.confirm(
       `Hapus batas untuk "${label}"? Tindakan ini tidak bisa dibatalkan.`,
@@ -148,21 +138,7 @@ export function BudgetItemRow({ item, monthParam, onError }: BudgetItemRowProps)
         </span>
       </div>
 
-      {/* Usage bar width reflects the real ratio; status is also named in text
-          + icon below so meaning is never carried by the bar color alone. */}
-      <div
-        className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-low"
-        role="progressbar"
-        aria-valuenow={pct}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={`${label} ${pct} persen terpakai`}
-      >
-        <div
-          className={`h-full rounded-full ${barColor}`}
-          style={{ width: `${usage.barPercent}%` }}
-        />
-      </div>
+      <UsageBar label={`${label} ${pct} persen terpakai`} percent={usage.barPercent} status={budgetStatus} />
 
       <div className="flex items-center justify-between gap-2 text-body-sm">
         <span className="text-on-surface-variant">{pct}% terpakai</span>
@@ -211,7 +187,6 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
   const usage=cycle?.usage??computeItemUsage(Number(rule.planned_amount),0);
   const label=groups[0].categoryName;
   const status=getBudgetLimitStatus(usage.planned,usage.spent);
-  const color=status==="over"?"bg-expense":status==="at_limit"?"bg-orange-500":status==="near"?"bg-amber-500":"bg-income";
   const statusLabel=status==="over"?"Melebihi batas":status==="at_limit"?"Di batas":status==="near"?"Mendekati batas":"Normal";
   const statusColor=status==="over"?"text-expense":status==="at_limit"?"text-orange-700 dark:text-orange-400":status==="near"?"text-amber-700 dark:text-amber-500":"text-income";
   function handleCycleDelete(){
@@ -242,7 +217,7 @@ export function CycleBudgetItemRow({groups,monthParam,today,onError}:{groups:Cyc
     </div>
     {rule.end_date&&<p className="text-label-xs text-on-surface-variant">{rule.end_date<today?"Berakhir":"Tanggal akhir"}: {formatBudgetDate(rule.end_date)}</p>}
     <div className="flex items-center justify-between gap-3 text-label-md text-on-surface-variant"><span>Batas <AmountText value={usage.planned} size="none" className="text-label-md"/></span><span>Sisa <AmountText value={usage.remaining} size="none" tone={usage.isOverBudget?"expense":"default"} className="text-label-md"/></span></div>
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-low" role="progressbar" aria-valuenow={Math.round(usage.barPercent)} aria-valuemin={0} aria-valuemax={100} aria-label={`${label} pemakaian`}><div className={`h-full rounded-full ${color}`} style={{width:`${usage.barPercent}%`}}/></div>
+    <UsageBar label={`${label} pemakaian`} percent={usage.barPercent} status={status} />
     <div className="flex items-center justify-between gap-2 text-body-sm"><span className="text-on-surface-variant">{Math.round(usage.ratio*100)}% terpakai</span><span className={`flex items-center gap-1 font-semibold ${statusColor}`}><Icon name={status==="over"?"error":status==="normal"?"check_circle":"warning"} size={16}/>{statusLabel}</span></div>
     {showHistory&&<div className="flex flex-col gap-3 border-t border-outline-variant pt-3">
       <h3 className="text-body-md font-semibold text-on-surface">Riwayat transaksi</h3>
