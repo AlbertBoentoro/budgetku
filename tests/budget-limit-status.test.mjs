@@ -53,11 +53,16 @@ test("all four budget statuses have distinct label and progress-bar colors", () 
   assert.match(ui, /text-amber-700 dark:text-amber-400[\s\S]*Mendekati batas/);
   assert.match(ui, /text-orange-700 dark:text-orange-400[\s\S]*Di batas/);
   assert.match(ui, /text-expense[\s\S]*Melebihi batas/);
+  const bar = readFileSync(new URL("../components/finance/usage-bar.tsx", import.meta.url), "utf8");
+  const account = readFileSync(new URL("../components/accounts/account-row.tsx", import.meta.url), "utf8");
+  assert.match(account, /<UsageBar/);
+  assert.match(account, /getBudgetLimitStatus\(credit.limit, used\)/);
+  assert.match(ui, /<UsageBar/);
   // Bar colors must not use the previous all-primary fallback.
   for (const color of ["bg-income", "bg-amber-500", "bg-orange-500", "bg-expense"]) {
-    assert.ok(ui.includes(color), `Missing bar color ${color}`);
+    assert.ok(bar.includes(color), `Missing bar color ${color}`);
   }
-  assert.match(ui, /className=\{\`h-full rounded-full \$\{barColor\}\`\}/);
+  assert.match(bar, /className=\{\`h-full rounded-full \$\{barColor\}\`\}/);
   const symbols = readFileSync(
     new URL("../components/ui/material-symbols.ts", import.meta.url), "utf8",
   );

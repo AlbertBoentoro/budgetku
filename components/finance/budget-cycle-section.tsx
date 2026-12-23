@@ -1,3 +1,4 @@
+import { UsageBar } from "@/components/finance/usage-bar";
 import Link from "next/link";
 import { AmountText } from "@/components/finance/amount-text";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,6 @@ export function BudgetCycleSection({data,monthParam,incomplete=false}:{data:Cycl
       {cycles.map(({window,usage,transactions})=>{
         const active=window.start<=today&&today<window.end;
         const status=getBudgetLimitStatus(usage.planned,usage.spent);
-        const color=status==="over"?"bg-expense":status==="at_limit"?"bg-orange-500":status==="near"?"bg-amber-500":"bg-income";
         const statusLabel=status==="over"?"Melebihi batas":status==="at_limit"?"Di batas":status==="near"?"Mendekati batas":"Normal";
         return <details key={window.start} open={active?true:undefined} className="rounded-lg border border-outline-variant p-3">
           <summary className="cursor-pointer text-body-sm">
@@ -33,7 +33,7 @@ export function BudgetCycleSection({data,monthParam,incomplete=false}:{data:Cycl
           <div className="mt-3 flex flex-col gap-2">
             <div className="flex justify-between gap-2"><span className="text-label-md text-on-surface-variant">Terpakai</span><AmountText value={usage.spent}/></div>
             <div className="flex flex-wrap justify-between gap-2 text-label-md text-on-surface-variant"><span>Batas <AmountText value={usage.planned} size="none"/></span><span>Sisa <AmountText value={usage.remaining} size="none" tone={usage.isOverBudget?"expense":"default"}/></span></div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-low" role="progressbar" aria-valuenow={Math.round(usage.barPercent)} aria-valuemin={0} aria-valuemax={100} aria-label="Pemakaian siklus"><div className={`h-full rounded-full ${color}`} style={{width:`${usage.barPercent}%`}}/></div>
+            <UsageBar label="Pemakaian siklus" percent={usage.barPercent} status={status} />
             <div className="flex justify-between gap-2 text-label-xs text-on-surface-variant"><span>{Math.round(usage.barPercent)}% · {statusLabel}</span><span>Reset {formatBudgetDate(window.end)}</span></div>
             <h3 className="mt-2 text-label-md font-medium">Riwayat transaksi siklus</h3>
             {transactions.length===0?<p className="text-sm text-on-surface-variant">Belum ada pengeluaran pada periode ini.</p>:<ul className="divide-y divide-outline-variant">

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { ledgerDayLabel, ledgerToday, untilWibMidnight } from "@/lib/transactions/ledger-date";
+import { useState, useSyncExternalStore } from "react";
 
 import type { TransactionDayGroup } from "@/lib/transactions";
 import type { BalanceAdjustmentRowView } from "@/lib/account-balance-adjustments";
@@ -21,12 +22,32 @@ interface TransactionDayGroupsProps {
   groups: TransactionDayGroup<TransactionRowView | BalanceAdjustmentRowView>[];
 }
 
+function watchDay(onChange: () => void) {
+  let timer: number;
+  function update() {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(update, untilWibMidnight(new Date()));
+    onChange();
+  }
+  update();
+  document.addEventListener("visibilitychange", update);
+  window.addEventListener("pageshow", update);
+  window.addEventListener("focus", update);
+  return () => {
+    window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", update);
+    window.removeEventListener("pageshow", update);
+    window.removeEventListener("focus", update);
+  };
+}
+
 // Renders the date-grouped ledger: each day is a header (date label + per-day
 // net) above a card of Stitch rows with dividers. Owns the single shared live
 // region for a failed delete, mirroring the old TransactionList. Grouping and
 // per-day nets are computed on the server (groupTransactionsByDay); this
 // component only presents them.
 export function TransactionDayGroups({ groups }: TransactionDayGroupsProps) {
+  const today = useSyncExternalStore(watchDay, ledgerToday, () => null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   return (
@@ -51,7 +72,7 @@ export function TransactionDayGroups({ groups }: TransactionDayGroupsProps) {
           <section key={group.key} className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-2 px-xs">
               <h2 className="text-label-md font-medium text-on-surface-variant">
-                {group.label}
+                {today ? ledgerDayLabel(group.key, today) : group.label}
               </h2>
               <AmountText
                 value={group.netTotal}
