@@ -140,6 +140,8 @@ begin
  values(u,g,last_event.revision+1,gen_random_uuid(),'edit',snapshot,'{}');
  perform set_config('budgetku.split_write','',true);
  return n;
+exception when no_data_found then
+   raise exception 'Version unavailable' using errcode='PT404';
 end $$;
 revoke all on function public.recover_change_v1(bigint) from public,anon;
 grant execute on function public.recover_change_v1(bigint) to authenticated;

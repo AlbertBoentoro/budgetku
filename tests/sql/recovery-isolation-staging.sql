@@ -50,7 +50,7 @@ begin
  assert not found;
  delete from public.transactions where id=t;
  assert not found;
- begin perform public.recover_change_v1(event); raise exception 'foreign edit'; exception when no_data_found then null; end;
+ begin perform public.recover_change_v1(event); raise exception 'foreign edit'; exception when sqlstate 'PT404' then null; end;
  assert public.consume_action_limit_v1('restore')=0;
  perform public.set_budget_income_day(31,date_trunc('month',today)::date);
  assert exists(select from public.budget_income_rules where user_id=v);
