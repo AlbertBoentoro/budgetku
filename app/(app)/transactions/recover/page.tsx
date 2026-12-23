@@ -1,3 +1,5 @@
+import { Changes } from "./changes";
+import { isSmartRestoreAllowed } from "@/lib/settings/smart-restore-guard";
 import { Suspense } from "react";
 import { AppHeader } from "@/components/layout/app-header";
 import { AppBackLink } from "@/components/layout/app-back-link";
@@ -12,7 +14,8 @@ export default function RecoverTransactionsPage() {
       } />
       <PageContainer className="pb-8">
         <Suspense fallback={<p className="text-body-sm text-on-surface-variant">Memuat pemulihan...</p>}>
-          <MissingTransactionsRecovery />
+          <Changes />
+          {isSmartRestoreAllowed() ? <MissingTransactionsRecovery /> : <p>Penelusuran cadangan tidak tersedia di lingkungan ini.</p>}
         </Suspense>
       </PageContainer>
     </>
