@@ -884,6 +884,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      recover_change_v1: { Args: { p_event: number }; Returns: number };
+      recoverable_changes_v1: {
+        Args: Record<never, never>;
+        Returns: { event_id: number; changed: string; grouped: boolean; previous: Json; current_image: Json }[];
+      };
       create_manual_transaction_v1: { Args: { p_request: string; p_row: Json }; Returns: string }
       change_split_v1: { Args: {p_group:string;p_version:number;p_request:string;p_kind:string;p_data:Json}; Returns:number }
       consume_action_limit_v1: { Args: { p_action: string }; Returns: number }
