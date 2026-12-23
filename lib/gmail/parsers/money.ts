@@ -263,13 +263,15 @@ export function parseIndonesianDate(
   return receivedAtToIsoDate(fallbackReceivedAt);
 }
 
-// Reduce an ISO-ish timestamp to its "YYYY-MM-DD" date, or null when it is not
-// a parseable date. Exported so callers can detect "fell back to received_at".
+// Only the fallback instant needs timezone conversion. Receipt dates stay literal.
+const receivedDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
+});
+
 export function receivedAtToIsoDate(receivedAt: string): string | null {
   if (typeof receivedAt !== "string" || receivedAt === "") return null;
   const d = new Date(receivedAt);
   if (Number.isNaN(d.getTime())) return null;
-  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(
-    d.getUTCDate(),
-  )}`;
+  const parts = receivedDay.formatToParts(d);
+  return ["year", "month", "day"].map(type => parts.find(part => part.type === type)?.value).join("-");
 }

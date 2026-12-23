@@ -1,3 +1,4 @@
+import { jakartaBudgetDate } from "@/lib/budget-cycle";
 import { fetchAllPages } from "@/lib/supabase/fetch-all-pages";
 import type { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
@@ -41,12 +42,9 @@ export function toMonthParam(monthStorage: string): string {
   return monthStorage.slice(0, 7);
 }
 
-// Current month as "YYYY-MM" in local time (default when no ?month given).
+// Current month as "YYYY-MM" in Jakarta (default when no ?month given).
 export function currentMonthParam(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  return `${year}-${month}`;
+  return jakartaBudgetDate().slice(0, 7);
 }
 
 // Takes the first entry of an array searchParam, trimmed.

@@ -137,10 +137,14 @@ export function budgetPeriodForMonth(month:string,rules:readonly IncomeRule[]):B
   return {start:start.date,end:end.date,startISO:start.iso,endISO:end.iso};
 }
 export function activeBudgetPeriodMonth(now:Date,rules:readonly IncomeRule[]):string {
-  const m=jakartaBudgetDate(now).slice(0,7);
-  const next=shiftIncomeMonth(m,1);
-  if(now.getTime()>=Date.parse(budgetPeriodForMonth(next,rules).startISO))return next;
-  return now.getTime()>=Date.parse(budgetPeriodForMonth(m,rules).startISO)?m:shiftIncomeMonth(m,-1);
+  // The clock follows WIB. Legacy ISO bounds encode ledger date keys only.
+  const today = jakartaBudgetDate(now);
+  const month = today.slice(0, 7);
+  const next = shiftIncomeMonth(month, 1);
+  if (today >= budgetPeriodForMonth(next, rules).start) return next;
+  return today >= budgetPeriodForMonth(month, rules).start
+    ? month
+    : shiftIncomeMonth(month, -1);
 }
 export function nextIncomeRule(day:number,now:Date,rules:readonly IncomeRule[]):IncomeRule {
   if(!isIncomeDay(day)) throw new RangeError("Invalid income day");
